@@ -42,3 +42,11 @@ def test_auth_endpoints_are_strict(monkeypatch):
     c = _client(monkeypatch, auth_rate_limit_per_minute=2)
     codes = [c.post("/api/auth/login").status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_idle_keys_are_pruned():
+    m = middleware.RateLimitMiddleware(FastAPI())
+    m.hits["tok:old:api"].append(0.0)
+    m.hits["tok:new:api"].append(m._last_sweep + 100)
+    m._sweep(m._last_sweep + 120)
+    assert "tok:old:api" not in m.hits and "tok:new:api" in m.hits

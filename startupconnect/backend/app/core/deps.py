@@ -6,7 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import ROLE_PERMISSIONS, decode_access_token
+from app.core.security import ROLE_PERMISSIONS, decode_access_token, password_fingerprint
 from app.models import User
 
 bearer = HTTPBearer(auto_error=False)
@@ -21,7 +21,7 @@ def get_current_user_optional(
     if not data:
         return None
     user = db.get(User, int(data["sub"]))
-    if not user or not user.is_active:
+    if not user or not user.is_active or data.get("pwf") != password_fingerprint(user.password_hash):
         return None
     return user
 

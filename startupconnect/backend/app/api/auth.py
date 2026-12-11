@@ -84,7 +84,7 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
                f"{get_settings().email_token_hours} hours.")
     audit(db, user.id, "auth.register", "user", user.id, ip=client_ip(request))
     db.commit()
-    return {"user": user_out(user), "access_token": create_access_token(user.id, user.role.name),
+    return {"user": user_out(user), "access_token": create_access_token(user.id, user.role.name, user.password_hash),
             "token_type": "bearer", "message": "Account created. Check your email to verify your address."}
 
 
@@ -103,7 +103,7 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     user.last_login_at = utcnow()
     audit(db, user.id, "auth.login", "user", user.id, ip=client_ip(request))
     db.commit()
-    return {"access_token": create_access_token(user.id, user.role.name), "token_type": "bearer",
+    return {"access_token": create_access_token(user.id, user.role.name, user.password_hash), "token_type": "bearer",
             "user": user_out(user)}
 
 
@@ -166,4 +166,6 @@ def change_password(body: ChangePasswordIn, user: User = Depends(get_current_use
     user.password_hash = hash_password(body.new_password)
     audit(db, user.id, "auth.password_changed", "user", user.id)
     db.commit()
-    return {"message": "Password changed"}
+    # Earlier tokens (other browsers/devices) are now invalid; this session gets a fresh one.
+    return {"message": "Password changed", "access_token": create_access_token(user.id, user.role.name, user.password_hash),
+            "token_type": "bearer"}

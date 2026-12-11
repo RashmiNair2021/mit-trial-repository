@@ -46,6 +46,18 @@ test("Ananya: assistant answers with citations offline", async ({ page }) => {
   await expect(page.getByText(/Sources \(\d+\)/)).toBeVisible({ timeout: 20_000 });
 });
 
+test("Dr. Meera: faculty recommendations, patent search, eligibility", async ({ page }) => {
+  await login(page, "meera.demo");
+  await expect(page.getByRole("heading", { name: /Welcome back, Dr\./ })).toBeVisible();
+  // Her healthcare prototype matches the faculty research-commercialisation scheme.
+  await expect(page.getByText("Demo Research Commercialisation Grant").first()).toBeVisible();
+  await page.goto("/explore?q=" + encodeURIComponent("patent support for faculty"));
+  await page.getByRole("link", { name: "Demo Faculty Patent Facilitation Scheme" }).first().click();
+  await expect(page.getByText("Your eligibility check")).toBeVisible();
+  await expect(page.getByText("Potentially Eligible").first()).toBeVisible();
+  await expect(page.getByText(DISCLAIMER).first()).toBeVisible();
+});
+
 test("compare two opportunities", async ({ page }) => {
   await login(page, "arjun.demo");
   await page.goto("/explore");

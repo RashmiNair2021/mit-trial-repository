@@ -135,6 +135,20 @@ def test_login_failure_and_password_reset_flow(client, db):
     auth_headers(client, "reset.me@example.org", "N3w!Passw0rd12")
 
 
+def test_password_change_revokes_other_sessions(client):
+    client.post("/api/auth/register", json={"email": "rotate.me@example.org", "password": "Str0ng!Passw0rd",
+                                            "full_name": "R", "privacy_consent": True})
+    other_device = auth_headers(client, "rotate.me@example.org", "Str0ng!Passw0rd")
+    this_device = auth_headers(client, "rotate.me@example.org", "Str0ng!Passw0rd")
+    r = client.post("/api/auth/change-password", headers=this_device,
+                    json={"current_password": "Str0ng!Passw0rd", "new_password": "An0ther!Passw0rd"})
+    assert r.status_code == 200
+    fresh = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert client.get("/api/auth/me", headers=other_device).status_code == 401
+    assert client.get("/api/auth/me", headers=this_device).status_code == 401
+    assert client.get("/api/auth/me", headers=fresh).status_code == 200
+
+
 def test_rbac(client, ananya, reviewer, inst_admin, admin):
     assert client.get("/api/dashboard").status_code == 401
     assert client.get("/api/admin/verification", headers=ananya).status_code == 403

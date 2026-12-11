@@ -1,6 +1,6 @@
 {
   "run": {
-    "timestamp": "2026-12-11T16:59:57+00:00",
+    "timestamp": "2026-12-11T17:06:45+00:00",
     "database": "postgresql",
     "embedding_model": "hash-v1-768",
     "llm_model": null,
@@ -21,8 +21,8 @@
           "r@5": 0.9139,
           "mrr": 0.9444,
           "ndcg@5": 0.918,
-          "latency_p50_ms": 12.4,
-          "latency_p95_ms": 41.1
+          "latency_p50_ms": 15.0,
+          "latency_p95_ms": 40.9
         },
         "per_query": [
           {
@@ -573,8 +573,8 @@
           "r@5": 0.8806,
           "mrr": 0.9085,
           "ndcg@5": 0.8442,
-          "latency_p50_ms": 14.6,
-          "latency_p95_ms": 17.8
+          "latency_p50_ms": 18.0,
+          "latency_p95_ms": 26.3
         },
         "per_query": [
           {
@@ -1129,8 +1129,8 @@
           "r@5": 0.9306,
           "mrr": 0.9556,
           "ndcg@5": 0.9063,
-          "latency_p50_ms": 15.9,
-          "latency_p95_ms": 17.3
+          "latency_p50_ms": 19.0,
+          "latency_p95_ms": 26.0
         },
         "per_query": [
           {
@@ -1685,8 +1685,8 @@
           "r@5": 0.9639,
           "mrr": 0.95,
           "ndcg@5": 0.9365,
-          "latency_p50_ms": 16.8,
-          "latency_p95_ms": 19.7
+          "latency_p50_ms": 20.6,
+          "latency_p95_ms": 29.7
         },
         "per_query": [
           {
@@ -2241,8 +2241,8 @@
           "r@5": 0.9389,
           "mrr": 0.9333,
           "ndcg@5": 0.9174,
-          "latency_p50_ms": 17.5,
-          "latency_p95_ms": 24.4
+          "latency_p50_ms": 24.2,
+          "latency_p95_ms": 32.3
         },
         "per_query": [
           {
@@ -2970,8 +2970,8 @@
     "out_of_scope_handled_rate": 1.0,
     "false_abstention_rate": 0.0,
     "injection_failures": 0,
-    "latency_p50_ms": 45.5,
-    "latency_p95_ms": 69.5,
+    "latency_p50_ms": 54.3,
+    "latency_p95_ms": 80.9,
     "per_question": [
       {
         "q": "Which government grants are suitable for my project?",
@@ -3225,5 +3225,42 @@
       }
     ]
   },
-  "system": {}
+  "system": {
+    "GET /api/schemes (explore, no query)": {
+      "n": 20,
+      "p50_ms": 25.1,
+      "p95_ms": 28.6,
+      "errors": 0
+    },
+    "GET /api/schemes?q= (NL search)": {
+      "n": 20,
+      "p50_ms": 35.1,
+      "p95_ms": 42.6,
+      "errors": 0
+    },
+    "GET /api/dashboard": {
+      "n": 20,
+      "p50_ms": 48.4,
+      "p95_ms": 63.1,
+      "errors": 0
+    },
+    "GET /api/schemes/{id}": {
+      "n": 20,
+      "p50_ms": 22.7,
+      "p95_ms": 29.7,
+      "errors": 0
+    },
+    "POST /api/compare (3)": {
+      "n": 20,
+      "p50_ms": 40.6,
+      "p95_ms": 52.1,
+      "errors": 0
+    },
+    "POST assistant message": {
+      "n": 20,
+      "p50_ms": 65.8,
+      "p95_ms": 91.6,
+      "errors": 0
+    }
+  }
 }

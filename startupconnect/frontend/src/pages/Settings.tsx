@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Download } from "lucide-react";
 import { Alert, Button, Card, CardBody, CardHeader, CardTitle, Checkbox, Field, Input } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, tokenStore } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 const PREF_LABELS: Record<string, string> = {
@@ -71,7 +71,7 @@ export default function Settings() {
 
       <Card><CardHeader><CardTitle>Change password</CardTitle></CardHeader>
         <CardBody>
-          <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); run(async () => { await api("/api/auth/change-password", { body: pw }); setPw({ current_password: "", new_password: "" }); }, "Password changed."); }}>
+          <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); run(async () => { const r = await api<{ access_token: string }>("/api/auth/change-password", { body: pw }); tokenStore.set(r.access_token); setPw({ current_password: "", new_password: "" }); }, "Password changed. Other signed-in sessions have been signed out."); }}>
             <Field label="Current password" htmlFor="cp"><Input id="cp" type="password" autoComplete="current-password" required value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} /></Field>
             <Field label="New password" htmlFor="np"><Input id="np" type="password" autoComplete="new-password" required value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} /></Field>
             <div><Button type="submit">Change password</Button></div>

@@ -1,5 +1,5 @@
 // Thin fetch wrapper. The access token is kept in sessionStorage and sent as a
-// Bearer header (no cookies => CSRF is not applicable; see docs/SECURITY.md).
+// Bearer header (no cookies => CSRF is not applicable; see docs/SECURITY_PRIVACY.md).
 const TOKEN_KEY = "sc_token";
 export const tokenStore = {
   get: () => sessionStorage.getItem(TOKEN_KEY),

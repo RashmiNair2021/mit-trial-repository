@@ -13,7 +13,8 @@ from app.core.config import get_settings
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """In-memory sliding-window limiter per client IP.
+    """In-memory sliding-window limiter: per signed-in session (or per IP when anonymous), a per-IP
+    ceiling, and a strict per-IP limit on auth endpoints. Idle keys are pruned every minute.
 
     Suitable for a single-process pilot. For multi-process deployments put a
     reverse-proxy limiter (nginx ``limit_req``) or a Redis-backed limiter in front.
@@ -22,6 +23,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
         super().__init__(app)
         self.hits: dict[str, deque] = defaultdict(deque)
+        self._last_sweep = time.monotonic()
+
+    def _sweep(self, now: float) -> None:
+        if now - self._last_sweep < 60:
+            return
+        self._last_sweep = now
+        for key in [k for k, q in self.hits.items() if not q or now - q[-1] > 60]:
+            del self.hits[key]
 
     async def dispatch(self, request: Request, call_next):
         s = get_settings()
@@ -30,6 +39,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         ip = request.client.host if request.client else "unknown"
         is_auth = request.url.path.startswith("/api/auth/") and request.method == "POST"
         now = time.monotonic()
+        self._sweep(now)
         if is_auth:
             checks = [(f"{ip}:auth", s.auth_rate_limit_per_minute)]
         else:

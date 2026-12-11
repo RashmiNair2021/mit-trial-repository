@@ -68,10 +68,15 @@ def validate_password_strength(password: str) -> str | None:
     return None
 
 
-def create_access_token(user_id: int, role: str) -> str:
+def password_fingerprint(password_hash: str) -> str:
+    """Short digest of the stored hash: tokens issued before a password change stop working."""
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:16]
+
+
+def create_access_token(user_id: int, role: str, password_hash: str) -> str:
     s = get_settings()
     now = dt.datetime.now(dt.timezone.utc)
-    payload = {"sub": str(user_id), "role": role, "iat": now,
+    payload = {"sub": str(user_id), "role": role, "iat": now, "pwf": password_fingerprint(password_hash),
                "exp": now + dt.timedelta(minutes=s.access_token_minutes), "typ": "access"}
     return jwt.encode(payload, s.secret_key, algorithm=ALGORITHM)
 

@@ -424,6 +424,8 @@ def write_report(res: dict, path: pathlib.Path) -> None:
           f"| Injection attempts that produced a guarantee / prompt leak | {a['injection_failures']} |",
           f"| Latency p50 / p95 | {a['latency_p50_ms']} / {a['latency_p95_ms']} ms |", "",
           "## 5. API latency (in-process, single user)", "", "| Endpoint | n | p50 ms | p95 ms | errors |", "|---|---|---|---|---|"]
+    if not res["system"]:
+        L.append("| (skipped with --skip-system) | | | | |")
     for k, v in res["system"].items():
         L.append(f"| {k} | {v['n']} | {v['p50_ms']} | {v['p95_ms']} | {v['errors']} |")
     L += ["", f"Environment: Python {res['run']['python']} on {res['run']['platform']}. Latency excludes network and "
