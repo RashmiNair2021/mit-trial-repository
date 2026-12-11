@@ -1,0 +1,3 @@
+# Optional: true cross-encoder reranking (downloads a model from Hugging Face once).
+# Set SC_RERANKER=cross-encoder after installing.
+sentence-transformers>=3.0
