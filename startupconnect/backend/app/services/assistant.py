@@ -15,7 +15,7 @@ import time
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.vocab import APPLICANT_TYPES, SECTORS, STAGE_NAMES
+from app.core.vocab import APPLICANT_TYPES, FUNDING_TYPES, SECTORS, STAGE_NAMES
 from app.models import ChatMessage, ChatSession, DocumentChunk, Scheme, User
 from app.services.eligibility.engine import DISCLAIMER
 from app.services.retrieval.indexer import _fmt_money as fmt_money
@@ -117,6 +117,10 @@ def _deadline_txt(s: dict) -> str:
         s["application_status"], "deadline not confirmed")
 
 
+def _ftype(s: dict) -> str:
+    return FUNDING_TYPES.get(s.get("funding_type") or "", "support").lower()
+
+
 def _template_answer(intent: str, parsed: dict, results: list[dict], ctx: list[dict], db: Session) -> tuple[str, list]:
     """Deterministic answer from verified structured data (always cited)."""
     facts: list[dict] = []
@@ -146,7 +150,7 @@ def _template_answer(intent: str, parsed: dict, results: list[dict], ctx: list[d
             cid = _cid_for(ctx, sid)
             amt = f"up to {fmt_money(s['funding_max'], s['currency'])}" if s["funding_max"] else "amount not stated"
             who = ", ".join(APPLICANT_TYPES.get(a, a) for a in s["applicant_types"]) or "see guidelines"
-            lines.append(f"- {s['name']}: {s['funding_type'] or 'support'} {amt}; for {who}; {_deadline_txt(s)}; "
+            lines.append(f"- {s['name']}: {_ftype(s)} {amt}; for {who}; {_deadline_txt(s)}; "
                          f"your indicator: {STATUS_LABEL[r['eligibility']['status']]} [{cid}]")
             facts.append({"scheme_id": sid, "fact": lines[-1][2:], "cid": cid})
     elif intent == "improve":
@@ -176,7 +180,7 @@ def _template_answer(intent: str, parsed: dict, results: list[dict], ctx: list[d
                 needs = any("dpiit_recognised" in str(rule.expression) for rule in full.rules if rule.mandatory)
                 extra = " – requires DPIIT recognition" if needs else " – DPIIT recognition is not a listed criterion"
             reason = f" ({r['reasons'][1]})" if len(r["reasons"]) > 1 else ""
-            lines.append(f"- {s['name']} – {s['geographic_scope']} {s['funding_type'] or ''}{amt}; {_deadline_txt(s)}; "
+            lines.append(f"- {s['name']} – {s['geographic_scope']} {_ftype(s)}{amt}; {_deadline_txt(s)}; "
                          f"{STATUS_LABEL[a['status']]}{extra}{reason} [{cid}]")
             facts.append({"scheme_id": sid, "fact": lines[-1][2:], "cid": cid})
     return "\n".join(lines), facts

@@ -1,6 +1,7 @@
 """Rate limiting, security headers and request-latency metrics."""
 from __future__ import annotations
 
+import hashlib
 import time
 from collections import defaultdict, deque
 
@@ -28,16 +29,23 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         ip = request.client.host if request.client else "unknown"
         is_auth = request.url.path.startswith("/api/auth/") and request.method == "POST"
-        limit = s.auth_rate_limit_per_minute if is_auth else s.rate_limit_per_minute
-        key = f"{ip}:{'auth' if is_auth else 'api'}"
         now = time.monotonic()
-        q = self.hits[key]
-        while q and now - q[0] > 60:
-            q.popleft()
-        if len(q) >= limit:
-            return JSONResponse({"detail": "Too many requests. Please slow down."}, status_code=429,
-                                headers={"Retry-After": "60"})
-        q.append(now)
+        if is_auth:
+            checks = [(f"{ip}:auth", s.auth_rate_limit_per_minute)]
+        else:
+            authz = request.headers.get("authorization", "")
+            ident = "tok:" + hashlib.sha256(authz.encode()).hexdigest()[:16] if authz else f"ip:{ip}"
+            # Per-session limit, plus a per-IP ceiling so rotating fake tokens cannot bypass limiting.
+            checks = [(f"{ident}:api", s.rate_limit_per_minute), (f"{ip}:ipcap", s.ip_rate_limit_per_minute)]
+        for key, limit in checks:
+            q = self.hits[key]
+            while q and now - q[0] > 60:
+                q.popleft()
+            if len(q) >= limit:
+                return JSONResponse({"detail": "Too many requests. Please slow down."}, status_code=429,
+                                    headers={"Retry-After": "60"})
+        for key, _ in checks:
+            self.hits[key].append(now)
         return await call_next(request)
 
 

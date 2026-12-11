@@ -40,7 +40,8 @@ class Settings(BaseSettings):
     email_token_hours: int = 24
     password_min_length: int = 10
     bcrypt_rounds: int = 12
-    rate_limit_per_minute: int = 120
+    rate_limit_per_minute: int = 300          # per signed-in session (or per IP when anonymous)
+    ip_rate_limit_per_minute: int = 1200      # ceiling per IP (campus NAT shares one address)
     auth_rate_limit_per_minute: int = 15
     max_upload_mb: int = 15
     require_email_verification: bool = False  # set true for the pilot

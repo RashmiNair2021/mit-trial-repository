@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  h1, h2, h3 { @apply font-display tracking-tight; }
+  :focus-visible { @apply outline-none ring-2 ring-teal-400 ring-offset-2; }
+}
+@layer components {
+  .page { @apply mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.14em] text-teal-600; }
+  .label { @apply mb-1 block text-sm font-medium text-navy-700; }
+}
+.fc { --fc-border-color: #e2e8f0; --fc-button-bg-color: #112640; --fc-button-border-color: #112640;
+      --fc-button-active-bg-color: #0f8579; --fc-today-bg-color: #e6f7f5; font-size: 0.85rem; }
