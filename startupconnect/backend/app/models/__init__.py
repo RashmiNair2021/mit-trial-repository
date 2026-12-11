@@ -422,6 +422,11 @@ class DocumentChunk(Base):
     embedding_model: Mapped[str | None] = mapped_column(String(80))
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[dt.datetime] = _ts()
+    # HNSW approximate-nearest-neighbour index (cosine) for dense retrieval; PostgreSQL + pgvector only.
+    __table_args__ = (
+        Index("ix_document_chunks_embedding_hnsw", "embedding", postgresql_using="hnsw",
+              postgresql_ops={"embedding": "vector_cosine_ops"}).ddl_if(dialect="postgresql"),
+    )
 
 
 # ---------------------------------------------------------------------------

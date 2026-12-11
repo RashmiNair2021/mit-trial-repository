@@ -1,0 +1,25 @@
+flowchart TD
+  A["Source registry entry (official URL)"] --> B{"Verified and active?"}
+  B -- no --> M["Manual upload by reviewer"]
+  B -- yes --> C{"robots.txt allows? terms OK?"}
+  C -- no / unreadable --> M
+  C -- yes --> D["Polite fetch (identified user agent, rate-limited)"]
+  D --> E{"401 / 403 / 429 / CAPTCHA?"}
+  E -- yes --> STOP["Stop and log; never bypass"] --> M
+  E -- no --> F["Hash content (SHA-256)"]
+  M --> F
+  F --> G{"Same hash as stored document?"}
+  G -- yes --> U["Log unchanged"]
+  G -- no --> H["Parse: HTML / PDF (PyMuPDF) / RSS / JSON / text"]
+  H --> I["Extract fields: heuristics, then LLM (JSON mode) if available"]
+  I --> J["Validate each value against a verbatim source quote; drop ungrounded values"]
+  J --> K["Normalise to controlled vocabularies; suggest rules"]
+  K --> L{"Matches existing scheme? (name similarity ≥ 0.8)"}
+  L -- yes --> N["Diff against current version → change types"]
+  L -- no --> O["New candidate"]
+  N --> P["Verification request (pending)"]
+  O --> P
+  P --> Q{"Reviewer decision"}
+  Q -- approve --> R["Publish new immutable version · reindex chunks · notify savers · reschedule reminders"]
+  Q -- request changes --> P
+  Q -- reject --> X["Rejected (kept for audit)"]

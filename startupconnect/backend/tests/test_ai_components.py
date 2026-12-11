@@ -117,3 +117,38 @@ def test_grounding_removes_unsupported_figures_and_bad_citations():
     assert "90 lakh" not in g["answer"]
     assert g["removed_sentences"] and g["invalid_citations"] == ["S7"]
     assert "[S7]" not in g["answer"] and "[S1]" in g["answer"]
+
+
+# ---------------------------------------------------------------- assistant relevance gate
+def _ask(db, question):
+    from sqlalchemy import select
+
+    from app.models import ChatSession, User
+    from app.services.assistant import answer
+
+    user = db.scalar(select(User).where(User.email == "ananya.demo@startupconnect.example"))
+    sess = ChatSession(user_id=user.id, project_id=user.active_project_id, title="t")
+    db.add(sess)
+    db.flush()
+    return answer(db, user, sess, question)
+
+
+def test_assistant_abstains_on_unrelated_questions(db):
+    for q in ("What is the capital of France?", "Recommend a good pizza place near campus"):
+        m = _ask(db, q)
+        assert "could not find a verified opportunity" in m.content
+        assert not m.citations
+
+
+def test_assistant_keeps_matching_scheme_even_if_user_not_eligible(db):
+    m = _ask(db, "stall and travel support for an international trade fair")
+    names = [r["name"] for r in m.meta["recommended"]]
+    assert names and names[0] == "Demo International Trade Fair Participation Support"
+
+
+def test_assistant_says_when_no_sector_specific_scheme_exists(db):
+    from app.models import Scheme
+
+    m = _ask(db, "Is there a grant for space mining on asteroids?")
+    assert "No verified opportunity specifically for" in m.content
+    assert all(not db.get(Scheme, r["scheme_id"]).sectors for r in m.meta["recommended"])

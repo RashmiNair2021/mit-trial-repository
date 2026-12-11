@@ -1,0 +1,42 @@
+flowchart LR
+  subgraph Client["Browser (React + TypeScript + Vite)"]
+    UI["12 pages: Landing · Auth · Profile · Dashboard · Explore · Scheme details · Compare · Assistant · Calendar · Tracker · Institution · Admin"]
+  end
+  subgraph API["FastAPI modular monolith"]
+    MW["Middleware: rate limit · security headers · metrics · CORS"]
+    AUTH["auth / RBAC"]
+    PROF["profile & projects"]
+    OPP["opportunities · compare · dashboard"]
+    ACT["saved · reminders · calendar · tracker · notifications · privacy"]
+    ASSIST["assistant"]
+    ADMIN["admin: review queue · sources · upload · rules · users · audit"]
+  end
+  subgraph Services["Domain services"]
+    ELIG["Deterministic eligibility engine"]
+    RET["Hybrid retrieval: BM25 + dense + RRF + rerank"]
+    RANK["Recommendation ranker (configurable weights)"]
+    LLM["LLM provider abstraction + guardrails"]
+    ING["Ingestion pipeline (robots-aware)"]
+    NOTIF["Notifications & reminders"]
+  end
+  subgraph Data["Data & infrastructure"]
+    PG[("PostgreSQL + pgvector")]
+    FS[("Document storage")]
+    REDIS[("Redis")]
+    OLL["Ollama (qwen2.5:3b, nomic-embed-text)"]
+    SMTP["SMTP (optional)"]
+  end
+  WORKER["Celery worker + beat"]
+  UI -->|JSON over HTTPS /api| MW --> AUTH & PROF & OPP & ACT & ASSIST & ADMIN
+  OPP --> RET & ELIG & RANK
+  ASSIST --> RET & ELIG & LLM
+  ADMIN --> ING & ELIG
+  ACT --> NOTIF
+  RET --> PG
+  ELIG --> PG
+  ING --> FS & PG & LLM
+  LLM -.optional.-> OLL
+  RET -.embeddings.-> OLL
+  NOTIF --> PG & SMTP
+  WORKER --> REDIS
+  WORKER --> ING & NOTIF & RET

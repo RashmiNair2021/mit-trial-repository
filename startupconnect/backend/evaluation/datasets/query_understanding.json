@@ -1,0 +1,15 @@
+{
+  "_about": "Developer-written queries with the structured fields a reader would extract. Used to measure the rule-based query parser (and the LLM-assisted parser when Ollama is available).",
+  "cases": [
+    {"q": "I am a student in Maharashtra with an agritech prototype", "expect": {"applicant_type": "student", "state": "Maharashtra", "stage": "prototype", "sectors": ["agritech"]}},
+    {"q": "faculty member looking for patent filing support", "expect": {"applicant_type": "faculty", "support_types": ["patent_assistance"]}},
+    {"q": "seed funding for my healthtech startup in Karnataka", "expect": {"state": "Karnataka", "sectors": ["healthcare"], "support_types": ["seed_funding"]}},
+    {"q": "international accelerators that accept Indian startups", "expect": {"scope": "international"}},
+    {"q": "grants for a clean energy proof of concept", "expect": {"stage": "poc", "sectors": ["clean_energy"], "funding_types": ["grant"]}},
+    {"q": "loan for my MSME to expand", "expect": {"applicant_type": "msme", "funding_types": ["loan"]}},
+    {"q": "women led edtech idea in Kerala", "expect": {"state": "Kerala", "stage": "idea", "sectors": ["edtech"]}},
+    {"q": "am I eligible without DPIIT recognition", "expect": {"about_dpiit": true}},
+    {"q": "poultry disease detection prototype by a researcher", "expect": {"applicant_type": "researcher", "stage": "prototype", "sectors": ["agritech"]}},
+    {"q": "export promotion support for a startup ready for global expansion", "expect": {"stage": "global_expansion"}}
+  ]
+}

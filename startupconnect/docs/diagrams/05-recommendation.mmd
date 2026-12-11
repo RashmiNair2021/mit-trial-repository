@@ -1,0 +1,9 @@
+flowchart LR
+  A["Candidate schemes (filters + optional query)"] --> B["Eligibility engine"]
+  B --> G1["Group 1: Potentially Eligible"]
+  B --> G2["Group 2: More Information Needed"]
+  B --> G3["Group 3: Not Eligible (shown only on request)"]
+  G1 & G2 --> S["Score each 0-100 within its group"]
+  S --> W["Weights (admin-configurable, normalised): eligibility 35 · sector 20 · stage 15 · funding fit 10 · geography 10 · deadline 5 · support 5"]
+  W --> R["Rank: group order first, then score (blended with query relevance when searching)"]
+  R --> X["Explain: top reasons + missing items; store recommendation with weights snapshot and scheme version"]

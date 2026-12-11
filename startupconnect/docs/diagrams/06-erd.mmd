@@ -1,0 +1,517 @@
+erDiagram
+    email_outbox {
+        INTEGER id PK
+        VARCHAR to_email
+        VARCHAR subject
+        TEXT body
+        VARCHAR status
+        TEXT error
+        TIMESTAMPWITHTIMEZONE created_at
+        TIMESTAMPWITHTIMEZONE sent_at
+    }
+    funding_organisations {
+        INTEGER id PK
+        VARCHAR name
+        VARCHAR short_name
+        VARCHAR org_type
+        VARCHAR level
+        VARCHAR country
+        VARCHAR state
+        VARCHAR website_url
+        VARCHAR verification_status
+        BOOLEAN is_demo
+        TEXT notes
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    innovation_sectors {
+        VARCHAR code PK
+        VARCHAR name
+        JSONJSONB keywords
+    }
+    innovation_stages {
+        VARCHAR code PK
+        VARCHAR name
+        INTEGER sort_order
+        TEXT description
+        INTEGER trl_min
+        INTEGER trl_max
+        JSONJSONB typical_support
+    }
+    institutions {
+        INTEGER id PK
+        VARCHAR name
+        VARCHAR institution_type
+        VARCHAR country
+        VARCHAR state
+        VARCHAR district
+        BOOLEAN is_demo
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    permissions {
+        INTEGER id PK
+        VARCHAR code
+        VARCHAR description
+    }
+    roles {
+        INTEGER id PK
+        VARCHAR name
+        VARCHAR description
+    }
+    scheme_categories {
+        VARCHAR code PK
+        VARCHAR name
+        VARCHAR description
+    }
+    role_permissions {
+        INTEGER role_id PK
+        INTEGER permission_id PK
+    }
+    source_registry {
+        INTEGER id PK
+        VARCHAR name
+        INTEGER organisation_id FK
+        VARCHAR url
+        VARCHAR source_type
+        VARCHAR level
+        INTEGER crawl_frequency_hours
+        BOOLEAN active
+        VARCHAR verification_status
+        BOOLEAN robots_allowed
+        TIMESTAMPWITHTIMEZONE last_checked_at
+        VARCHAR last_hash
+        VARCHAR last_status
+        TEXT terms_notes
+        TEXT notes
+        BOOLEAN is_demo
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    users {
+        INTEGER id PK
+        VARCHAR email
+        VARCHAR password_hash
+        VARCHAR full_name
+        INTEGER role_id FK
+        INTEGER institution_id FK
+        BOOLEAN email_verified
+        BOOLEAN is_active
+        BOOLEAN is_demo
+        TIMESTAMPWITHTIMEZONE consent_privacy_at
+        VARCHAR consent_version
+        BOOLEAN consent_external_llm
+        BOOLEAN consent_institution_analytics
+        INTEGER active_project_id FK
+        TIMESTAMPWITHTIMEZONE created_at
+        TIMESTAMPWITHTIMEZONE last_login_at
+    }
+    audit_logs {
+        INTEGER id PK
+        INTEGER actor_id FK
+        VARCHAR action
+        VARCHAR entity_type
+        VARCHAR entity_id
+        JSONJSONB details
+        VARCHAR ip_address
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    auth_tokens {
+        INTEGER id PK
+        INTEGER user_id FK
+        VARCHAR purpose
+        VARCHAR token_hash
+        TIMESTAMPWITHTIMEZONE expires_at
+        TIMESTAMPWITHTIMEZONE used_at
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    ingestion_logs {
+        INTEGER id PK
+        VARCHAR run_id
+        INTEGER source_id FK
+        VARCHAR url
+        VARCHAR status
+        INTEGER http_status
+        VARCHAR content_hash
+        BOOLEAN changed
+        INTEGER items_found
+        TEXT message
+        TIMESTAMPWITHTIMEZONE started_at
+        TIMESTAMPWITHTIMEZONE finished_at
+    }
+    innovation_profiles {
+        INTEGER id PK
+        INTEGER user_id FK
+        VARCHAR applicant_type
+        VARCHAR country
+        VARCHAR state
+        VARCHAR district
+        VARCHAR institution_name
+        BOOLEAN has_institutional_affiliation
+        INTEGER age
+        BOOLEAN onboarding_completed
+        JSONJSONB extra_facts
+        TIMESTAMPWITHTIMEZONE updated_at
+    }
+    innovation_projects {
+        INTEGER id PK
+        INTEGER user_id FK
+        VARCHAR title
+        TEXT description
+        TEXT problem_statement
+        TEXT proposed_solution
+        TEXT technology_used
+        VARCHAR stage_code FK
+        INTEGER trl
+        JSONJSONB support_needed
+        NUMERIC funding_requirement_inr
+        BOOLEAN startup_registered
+        BOOLEAN dpiit_recognised
+        DATE incorporation_date
+        INTEGER team_size
+        NUMERIC annual_revenue_inr
+        NUMERIC previous_funding_inr
+        BOOLEAN previous_govt_grant
+        VARCHAR patent_status
+        BOOLEAN has_customers
+        BOOLEAN exports_or_intl_customers
+        JSONJSONB available_documents
+        JSONJSONB extra_facts
+        BOOLEAN is_private
+        TIMESTAMPWITHTIMEZONE created_at
+        TIMESTAMPWITHTIMEZONE updated_at
+    }
+    notification_preferences {
+        INTEGER user_id PK
+        BOOLEAN in_app
+        BOOLEAN email
+        JSONJSONB deadline_offsets
+        BOOLEAN deadline_reminders
+        BOOLEAN new_matches
+        BOOLEAN eligibility_changes
+        BOOLEAN funding_changes
+        BOOLEAN window_opening
+        BOOLEAN saved_changes
+        BOOLEAN missing_documents
+    }
+    schemes {
+        INTEGER id PK
+        VARCHAR scheme_code
+        VARCHAR name
+        INTEGER organisation_id FK
+        INTEGER source_id FK
+        TEXT summary
+        TEXT description
+        VARCHAR official_url
+        VARCHAR application_url
+        VARCHAR country
+        VARCHAR geographic_scope
+        JSONJSONB eligible_states
+        JSONJSONB eligible_countries
+        BOOLEAN accepts_indian_applicants
+        JSONJSONB applicant_types
+        JSONJSONB support_types
+        VARCHAR funding_type
+        NUMERIC funding_min
+        NUMERIC funding_max
+        VARCHAR currency
+        TEXT funding_notes
+        INTEGER trl_min
+        INTEGER trl_max
+        TEXT eligibility_text
+        JSONJSONB exclusion_criteria
+        JSONJSONB required_documents
+        JSONJSONB application_procedure
+        DATE opens_at
+        DATE closes_at
+        VARCHAR deadline_type
+        VARCHAR application_status
+        JSONJSONB contact
+        VARCHAR lifecycle_status
+        VARCHAR verification_status
+        TIMESTAMPWITHTIMEZONE last_verified_at
+        INTEGER verified_by_id FK
+        INTEGER current_version_id FK
+        BOOLEAN is_demo
+        TIMESTAMPWITHTIMEZONE created_at
+        TIMESTAMPWITHTIMEZONE updated_at
+    }
+    search_logs {
+        INTEGER id PK
+        INTEGER user_id FK
+        TEXT query
+        JSONJSONB filters
+        VARCHAR mode
+        INTEGER results_count
+        FLOAT latency_ms
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    system_settings {
+        VARCHAR key PK
+        JSONJSONB value
+        INTEGER updated_by_id FK
+        TIMESTAMPWITHTIMEZONE updated_at
+    }
+    application_tracking {
+        INTEGER id PK
+        INTEGER user_id FK
+        INTEGER scheme_id FK
+        INTEGER project_id FK
+        VARCHAR status
+        TEXT notes
+        DATE applied_on
+        NUMERIC reported_outcome_amount
+        JSONJSONB history
+        VARCHAR source
+        TIMESTAMPWITHTIMEZONE created_at
+        TIMESTAMPWITHTIMEZONE updated_at
+    }
+    chat_sessions {
+        INTEGER id PK
+        INTEGER user_id FK
+        INTEGER project_id FK
+        VARCHAR title
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    feedback {
+        INTEGER id PK
+        INTEGER user_id FK
+        INTEGER scheme_id FK
+        VARCHAR kind
+        INTEGER rating
+        TEXT comment
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    notifications {
+        INTEGER id PK
+        INTEGER user_id FK
+        VARCHAR kind
+        VARCHAR title
+        TEXT body
+        INTEGER scheme_id FK
+        VARCHAR link
+        VARCHAR dedupe_key
+        TIMESTAMPWITHTIMEZONE read_at
+        VARCHAR email_status
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    project_sectors {
+        INTEGER project_id PK
+        VARCHAR sector_code PK
+    }
+    reminders {
+        INTEGER id PK
+        INTEGER user_id FK
+        INTEGER scheme_id FK
+        VARCHAR kind
+        INTEGER offset_days
+        DATE target_date
+        DATE remind_on
+        VARCHAR note
+        VARCHAR status
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    saved_opportunities {
+        INTEGER id PK
+        INTEGER user_id FK
+        INTEGER scheme_id FK
+        INTEGER project_id FK
+        TEXT notes
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    scheme_category_links {
+        INTEGER scheme_id PK
+        VARCHAR category_code PK
+    }
+    scheme_documents {
+        INTEGER id PK
+        INTEGER scheme_id FK
+        INTEGER source_id FK
+        VARCHAR title
+        VARCHAR doc_type
+        VARCHAR url
+        VARCHAR file_path
+        VARCHAR mime_type
+        VARCHAR sha256
+        TEXT text_content
+        INTEGER page_count
+        BOOLEAN is_demo
+        TIMESTAMPWITHTIMEZONE fetched_at
+    }
+    scheme_sectors {
+        INTEGER scheme_id PK
+        VARCHAR sector_code PK
+    }
+    scheme_stages {
+        INTEGER scheme_id PK
+        VARCHAR stage_code PK
+    }
+    chat_messages {
+        INTEGER id PK
+        INTEGER session_id FK
+        VARCHAR role
+        TEXT content
+        JSONJSONB citations
+        JSONJSONB meta
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    scheme_source_evidence {
+        INTEGER id PK
+        INTEGER scheme_id FK
+        INTEGER document_id FK
+        VARCHAR field_name
+        TEXT quote
+        INTEGER page
+        VARCHAR url
+        TIMESTAMPWITHTIMEZONE captured_at
+    }
+    verification_requests {
+        INTEGER id PK
+        INTEGER scheme_id FK
+        INTEGER source_id FK
+        INTEGER document_id FK
+        VARCHAR request_type
+        JSONJSONB proposed
+        JSONJSONB diff
+        JSONJSONB change_types
+        JSONJSONB evidence
+        JSONJSONB warnings
+        VARCHAR extraction_method
+        INTEGER duplicate_of_scheme_id FK
+        VARCHAR status
+        INTEGER reviewer_id FK
+        TEXT review_notes
+        TIMESTAMPWITHTIMEZONE created_at
+        TIMESTAMPWITHTIMEZONE reviewed_at
+    }
+    scheme_eligibility_rules {
+        INTEGER id PK
+        INTEGER scheme_id FK
+        VARCHAR rule_key
+        VARCHAR label
+        BOOLEAN mandatory
+        VARCHAR kind
+        JSONJSONB expression
+        INTEGER evidence_id FK
+        INTEGER sort_order
+    }
+    scheme_versions {
+        INTEGER id PK
+        INTEGER scheme_id FK
+        INTEGER version_no
+        JSONJSONB snapshot
+        JSONJSONB rules_snapshot
+        JSONJSONB change_summary
+        INTEGER created_by_id FK
+        INTEGER verification_request_id FK
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    document_chunks {
+        INTEGER id PK
+        INTEGER scheme_id FK
+        INTEGER scheme_version_id FK
+        INTEGER document_id FK
+        INTEGER chunk_index
+        VARCHAR section
+        INTEGER page
+        TEXT text
+        VARCHAR source_url
+        VECTOR embedding
+        VARCHAR embedding_model
+        BOOLEAN is_demo
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    eligibility_assessments {
+        INTEGER id PK
+        INTEGER user_id FK
+        INTEGER project_id FK
+        INTEGER scheme_id FK
+        INTEGER scheme_version_id FK
+        VARCHAR status
+        JSONJSONB result
+        JSONJSONB facts_snapshot
+        VARCHAR engine_version
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    recommendations {
+        INTEGER id PK
+        VARCHAR run_id
+        INTEGER user_id FK
+        INTEGER project_id FK
+        INTEGER scheme_id FK
+        INTEGER scheme_version_id FK
+        INTEGER assessment_id FK
+        FLOAT score
+        INTEGER rank
+        VARCHAR eligibility_status
+        JSONJSONB components
+        JSONJSONB reasons
+        JSONJSONB weights_snapshot
+        TEXT query
+        TIMESTAMPWITHTIMEZONE created_at
+    }
+    roles ||--o{ role_permissions : "role_id"
+    permissions ||--o{ role_permissions : "permission_id"
+    funding_organisations |o--o{ source_registry : "organisation_id"
+    roles ||--o{ users : "role_id"
+    institutions |o--o{ users : "institution_id"
+    innovation_projects |o--o{ users : "active_project_id"
+    users |o--o{ audit_logs : "actor_id"
+    users ||--o{ auth_tokens : "user_id"
+    source_registry |o--o{ ingestion_logs : "source_id"
+    users ||--o{ innovation_profiles : "user_id"
+    users ||--o{ innovation_projects : "user_id"
+    innovation_stages |o--o{ innovation_projects : "stage_code"
+    users ||--o{ notification_preferences : "user_id"
+    funding_organisations |o--o{ schemes : "organisation_id"
+    source_registry |o--o{ schemes : "source_id"
+    users |o--o{ schemes : "verified_by_id"
+    scheme_versions |o--o{ schemes : "current_version_id"
+    users |o--o{ search_logs : "user_id"
+    users |o--o{ system_settings : "updated_by_id"
+    users ||--o{ application_tracking : "user_id"
+    schemes ||--o{ application_tracking : "scheme_id"
+    innovation_projects |o--o{ application_tracking : "project_id"
+    users ||--o{ chat_sessions : "user_id"
+    innovation_projects |o--o{ chat_sessions : "project_id"
+    users |o--o{ feedback : "user_id"
+    schemes |o--o{ feedback : "scheme_id"
+    users ||--o{ notifications : "user_id"
+    schemes |o--o{ notifications : "scheme_id"
+    innovation_projects ||--o{ project_sectors : "project_id"
+    innovation_sectors ||--o{ project_sectors : "sector_code"
+    users ||--o{ reminders : "user_id"
+    schemes ||--o{ reminders : "scheme_id"
+    users ||--o{ saved_opportunities : "user_id"
+    schemes ||--o{ saved_opportunities : "scheme_id"
+    innovation_projects |o--o{ saved_opportunities : "project_id"
+    schemes ||--o{ scheme_category_links : "scheme_id"
+    scheme_categories ||--o{ scheme_category_links : "category_code"
+    schemes |o--o{ scheme_documents : "scheme_id"
+    source_registry |o--o{ scheme_documents : "source_id"
+    schemes ||--o{ scheme_sectors : "scheme_id"
+    innovation_sectors ||--o{ scheme_sectors : "sector_code"
+    schemes ||--o{ scheme_stages : "scheme_id"
+    innovation_stages ||--o{ scheme_stages : "stage_code"
+    chat_sessions ||--o{ chat_messages : "session_id"
+    schemes |o--o{ scheme_source_evidence : "scheme_id"
+    scheme_documents |o--o{ scheme_source_evidence : "document_id"
+    schemes |o--o{ verification_requests : "scheme_id"
+    source_registry |o--o{ verification_requests : "source_id"
+    scheme_documents |o--o{ verification_requests : "document_id"
+    schemes |o--o{ verification_requests : "duplicate_of_scheme_id"
+    users |o--o{ verification_requests : "reviewer_id"
+    schemes ||--o{ scheme_eligibility_rules : "scheme_id"
+    scheme_source_evidence |o--o{ scheme_eligibility_rules : "evidence_id"
+    schemes ||--o{ scheme_versions : "scheme_id"
+    users |o--o{ scheme_versions : "created_by_id"
+    verification_requests |o--o{ scheme_versions : "verification_request_id"
+    schemes ||--o{ document_chunks : "scheme_id"
+    scheme_versions |o--o{ document_chunks : "scheme_version_id"
+    scheme_documents |o--o{ document_chunks : "document_id"
+    users ||--o{ eligibility_assessments : "user_id"
+    innovation_projects |o--o{ eligibility_assessments : "project_id"
+    schemes ||--o{ eligibility_assessments : "scheme_id"
+    scheme_versions |o--o{ eligibility_assessments : "scheme_version_id"
+    users ||--o{ recommendations : "user_id"
+    innovation_projects |o--o{ recommendations : "project_id"
+    schemes ||--o{ recommendations : "scheme_id"
+    scheme_versions |o--o{ recommendations : "scheme_version_id"
+    eligibility_assessments |o--o{ recommendations : "assessment_id"

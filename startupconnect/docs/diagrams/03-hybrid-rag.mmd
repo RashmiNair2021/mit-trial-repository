@@ -1,0 +1,21 @@
+flowchart TD
+  Q["User question / search text"] --> S["Sanitise input (prompt-injection patterns)"]
+  S --> P["Query understanding: rules (+ LLM, validated against vocabularies)"]
+  P --> F["Structured filters: applicant type, state, stage, sector, support, dates"]
+  P --> RW["Query rewriting + thesaurus expansion"]
+  F --> SQL["SQL candidate set: published + verified schemes"]
+  RW --> BM["BM25 over chunks"]
+  RW --> DV["Dense vectors (pgvector cosine / nomic-embed-text)"]
+  SQL --> BM & DV
+  BM --> RRF["Reciprocal rank fusion (k = 60)"]
+  DV --> RRF
+  RRF --> RR["Rerank: cross-encoder if installed, otherwise lexical reranker"]
+  RR --> EL["Deterministic eligibility per scheme"]
+  EL --> CTX["Context: top chunks wrapped as untrusted documents with ids S1..Sn"]
+  CTX --> GEN{"LLM available?"}
+  GEN -- yes --> LL["Grounded generation (cite [S#])"]
+  LL --> GC{"Grounding check: citations valid, figures supported"}
+  GC -- pass --> OUT["Answer + citations + follow-up questions + disclaimer"]
+  GC -- fail --> T
+  GEN -- no --> T["Template answer from verified structured data"]
+  T --> OUT

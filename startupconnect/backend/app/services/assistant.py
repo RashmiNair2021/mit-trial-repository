@@ -23,6 +23,7 @@ from app.services.llm.guard import check_grounding, sanitize_user_input, wrap_do
 from app.services.llm.prompts import ASSISTANT_SYSTEM, ASSISTANT_USER
 from app.services.llm.provider import LLMUnavailable, get_llm
 from app.services.retrieval.hybrid import retrieve_chunks
+from app.services.retrieval.text import expand_tokens, tokenize
 from app.services.search import get_context, search
 from app.services.schemes import visible_schemes_stmt
 
@@ -117,6 +118,32 @@ def _deadline_txt(s: dict) -> str:
         s["application_status"], "deadline not confirmed")
 
 
+# Domain-generic words carry no evidence that a question is about a specific opportunity.
+_GENERIC = set(tokenize("scheme schemes programme program opportunity opportunities fund funds funding support "
+                        "supports startup startups government apply application eligible eligibility suitable "
+                        "project innovation innovator available offer offers provide provides money"))
+_SIGNAL_KEYS = ("applicant_type", "state", "stage", "sectors", "support_types", "funding_types", "scope",
+                "closes_before", "about_dpiit", "status")
+MIN_COVERAGE = 0.6
+
+
+def _has_signal(parsed: dict) -> bool:
+    return parsed.get("intent", "search") != "search" or any(parsed.get(k) for k in _SIGNAL_KEYS)
+
+
+def query_coverage(question: str, results: list[dict]) -> dict[int, float] | None:
+    """Share of the question's content words found in each retrieved record (None: no content words)."""
+    terms = set(tokenize(question)) - _GENERIC
+    if not terms:
+        return None
+    out = {}
+    for r in results:
+        text = " ".join([r["scheme"]["name"], r["scheme"].get("summary") or ""] + [e["text"] for e in r.get("evidence", [])])
+        toks = set(expand_tokens(list(set(tokenize(text)))))
+        out[r["scheme"]["id"]] = round(len(terms & toks) / len(terms), 3)
+    return out
+
+
 def _ftype(s: dict) -> str:
     return FUNDING_TYPES.get(s.get("funding_type") or "", "support").lower()
 
@@ -207,13 +234,31 @@ def answer(db: Session, user: User, session: ChatSession, question: str, project
     res = search(db, user, q, {}, mode="full", project_id=project_id or session.project_id, limit=8,
                  log_search=False)
     parsed, intent = res["parsed"], res["parsed"].get("intent", "search")
-    results = [r for r in res["results"] if r["eligibility"]["status"] != "not_eligible"] or res["results"]
+    all_results = res["results"]
+    results = [r for r in all_results if r["eligibility"]["status"] != "not_eligible"] or all_results
     mentioned = _mentioned_schemes(db, q)
+    coverage: float | None = None
     if mentioned:
         ids = {s.id for s in mentioned}
-        results = sorted(res["results"], key=lambda r: r["scheme"]["id"] not in ids)
+        results = sorted(all_results, key=lambda r: r["scheme"]["id"] not in ids)
         results = [r for r in results if r["scheme"]["id"] in ids] or results
+    elif not _has_signal(parsed):
+        # No structured signal: answer only with records that actually contain the question's words
+        # (eligible or not – a matching scheme the user cannot apply to is still the honest answer).
+        cov = query_coverage(q, all_results)
+        if cov is not None:
+            coverage = max(cov.values(), default=0.0)
+            results = [r for r in all_results if cov.get(r["scheme"]["id"], 0) >= MIN_COVERAGE]
     results = results[:5]
+    sector_note = None
+    if parsed.get("sectors") and results and not mentioned:
+        want = set(parsed["sectors"])
+        specific = [r for r in results if want & set(r["scheme"]["sectors"])]
+        if not specific:  # keep only opportunities open to all sectors, and say so
+            results = [r for r in results if not r["scheme"]["sectors"]]
+            names = ", ".join(SECTORS[c][0] for c in parsed["sectors"] if c in SECTORS)
+            sector_note = (f"No verified opportunity specifically for {names} was found."
+                           + (" These verified opportunities are open to all sectors:" if results else ""))
     ctx = _contexts(db, q, results, parsed)
 
     follow_ups: dict[str, dict] = {}
@@ -224,8 +269,10 @@ def answer(db: Session, user: User, session: ChatSession, question: str, project
     llm = get_llm()
     profile, project = get_context(db, user, project_id or session.project_id)
     allow_project = (not llm.is_external) or user.consent_external_llm
-    meta: dict = {"intent": intent, "parsed": parsed, "llm_provider": llm.name}
+    meta: dict = {"intent": intent, "parsed": parsed, "llm_provider": llm.name, "query_coverage": coverage}
     text, facts = _template_answer(intent, parsed, results, ctx, db)
+    if sector_note:
+        text = sector_note + ("\n" + text.split("\n", 1)[1] if results and "\n" in text else "")
     mode = "template"
     if results and llm.available() and (not llm.is_external or user.consent_external_llm):
         elig = "\n".join(f"- {r['scheme']['name']}: {STATUS_LABEL[r['eligibility']['status']]}"
@@ -248,6 +295,8 @@ def answer(db: Session, user: User, session: ChatSession, question: str, project
     elif not llm.available():
         meta["fallback_reason"] = "LLM unavailable – deterministic answer from verified records"
 
+    if sector_note and mode == "llm":
+        text = f"{sector_note}\n{text}"
     used = set(re.findall(r"\[(S\d+)\]", text))
     citations = [{"id": c["cid"], "scheme_id": c["scheme_id"], "scheme_name": c["scheme_name"],
                   "section": c["section"], "url": c["url"], "scheme_version_id": c["scheme_version_id"],

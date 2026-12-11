@@ -1,0 +1,12 @@
+flowchart TD
+  A["Applicant facts: profile + active project + follow-up answers"] --> C
+  B["Scheme rules (verified, with evidence) for current version"] --> C
+  C{"Any verified rules?"} -- no --> MI["More Information Needed: no machine-readable criteria yet"]
+  C -- yes --> D["Evaluate each rule with three-valued logic (true / false / unknown); all / any / not"]
+  D --> E{"Mandatory eligibility rule false, or exclusion rule true?"}
+  E -- yes --> NE["Not Eligible: name the failed criterion and its source quote"]
+  E -- no --> F{"Any mandatory rule unknown?"}
+  F -- yes --> MI2["More Information Needed: list follow-up questions"]
+  F -- no --> PE["Potentially Eligible"]
+  PE & MI2 & NE --> G["Separately: missing documents (required vs available)"]
+  G --> H["Next steps + verbatim disclaimer; stored with scheme_version_id and engine version"]

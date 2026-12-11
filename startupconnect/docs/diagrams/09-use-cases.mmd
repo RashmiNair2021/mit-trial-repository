@@ -1,0 +1,24 @@
+flowchart LR
+  U(["Student / Faculty / Founder"])
+  I(["Institution admin"])
+  R(["Reviewer"])
+  A(["Administrator"])
+  subgraph SC["StartupConnect"]
+    UC1["Register, consent, onboard"]
+    UC2["Manage profile and projects"]
+    UC3["Search and filter opportunities"]
+    UC4["Check eligibility and answer follow-ups"]
+    UC5["Compare up to 4"]
+    UC6["Save, set reminders, export ICS"]
+    UC7["Track applications (self-reported)"]
+    UC8["Ask the AI assistant"]
+    UC9["Export or delete my data"]
+    UC10["View aggregated institutional analytics"]
+    UC11["Review and publish verification requests"]
+    UC12["Manage sources, upload guidelines, edit rules"]
+    UC13["Manage users, roles, weights; read audit log"]
+  end
+  U --- UC1 & UC2 & UC3 & UC4 & UC5 & UC6 & UC7 & UC8 & UC9
+  I --- UC10
+  R --- UC11 & UC12
+  A --- UC11 & UC12 & UC13 & UC10

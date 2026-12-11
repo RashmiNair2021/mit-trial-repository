@@ -47,9 +47,9 @@ export function AppLayout() {
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
           <Logo />
-          <nav className="ml-6 hidden flex-1 items-center gap-1 lg:flex" aria-label="Main">
+          <nav className="ml-4 hidden flex-1 items-center gap-0.5 xl:flex" aria-label="Main">
             {user && items.map((i) => (
-              <NavLink key={i.to} to={i.to} className={({ isActive }) => cn("rounded-md px-3 py-2 text-sm font-medium", isActive ? "bg-navy-50 text-navy-900" : "text-slate-600 hover:text-navy-900")}>
+              <NavLink key={i.to} to={i.to} className={({ isActive }) => cn("whitespace-nowrap rounded-md px-2.5 py-2 text-sm font-medium", isActive ? "bg-navy-50 text-navy-900" : "text-slate-600 hover:text-navy-900")}>
                 {i.label}{i.to === "/compare" && cmp > 0 && <span className="ml-1 rounded-full bg-teal-600 px-1.5 text-xs text-white">{cmp}</span>}
               </NavLink>
             ))}
@@ -63,7 +63,7 @@ export function AppLayout() {
                 </Link>
                 <Link to="/profile" className="hidden rounded-md px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 sm:block">{user.full_name.split(" ")[0] || "Profile"}</Link>
                 <Link to="/settings" className="hidden rounded-md px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 sm:block">Settings</Link>
-                <button onClick={() => { logout(); nav("/"); }} className="hidden rounded-md px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 sm:block">Sign out</button>
+                <button onClick={() => { logout(); nav("/"); }} className="hidden rounded-md px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 sm:block whitespace-nowrap">Sign out</button>
               </>
             ) : (
               <>
@@ -71,11 +71,11 @@ export function AppLayout() {
                 <Link to="/register" className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white">Get started</Link>
               </>
             )}
-            {user && <button className="rounded-md p-2 lg:hidden" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}>{open ? <X /> : <Menu />}</button>}
+            {user && <button className="rounded-md p-2 xl:hidden" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}>{open ? <X /> : <Menu />}</button>}
           </div>
         </div>
         {open && user && (
-          <nav className="border-t bg-white px-4 py-2 lg:hidden" aria-label="Mobile">
+          <nav className="border-t bg-white px-4 py-2 xl:hidden" aria-label="Mobile">
             {[...items, { to: "/profile", label: "Profile" }, { to: "/settings", label: "Settings" }].map((i) => (
               <NavLink key={i.to} to={i.to} className="block rounded-md px-3 py-2 text-sm text-navy-800 hover:bg-slate-100">{i.label}</NavLink>
             ))}

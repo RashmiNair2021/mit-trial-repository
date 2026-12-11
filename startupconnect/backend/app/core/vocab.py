@@ -16,7 +16,7 @@ SECTORS = {
     "ai_ml": ("Artificial Intelligence and Machine Learning",
               ["ai", "artificial intelligence", "machine learning", "ml", "deep learning", "computer vision",
                "nlp", "neural", "detection", "prediction"]),
-    "healthcare": ("Healthcare and MedTech", ["health", "healthcare", "medtech", "medical", "diagnostic",
+    "healthcare": ("Healthcare and MedTech", ["health", "healthcare", "healthtech", "medtech", "medical", "diagnostic",
                                               "hospital", "clinical", "patient", "medicine", "anaemia"]),
     "agritech": ("Agriculture and AgriTech", ["agri", "agriculture", "agritech", "farm", "farmer", "crop",
                                               "soil", "irrigation", "poultry", "livestock", "dairy",

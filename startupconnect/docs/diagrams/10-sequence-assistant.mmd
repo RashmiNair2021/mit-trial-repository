@@ -1,0 +1,28 @@
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant FE as React app
+  participant API as FastAPI
+  participant S as Search service
+  participant E as Eligibility engine
+  participant L as LLM provider (Ollama)
+  participant DB as PostgreSQL + pgvector
+  U->>FE: "Which grants suit my prototype?"
+  FE->>API: POST /api/assistant/sessions/{id}/messages
+  API->>API: sanitise input, load profile + active project
+  API->>S: search(question, mode=full)
+  S->>DB: SQL filters + BM25 + vector search
+  DB-->>S: chunks and schemes
+  S->>E: assess each candidate (deterministic)
+  E-->>S: status, criteria, missing items
+  S-->>API: ranked results + evidence chunks
+  alt LLM available
+    API->>L: system prompt + untrusted documents [S1..Sn]
+    L-->>API: draft answer with [S#] citations
+    API->>API: grounding check (citations, figures)
+  else LLM unavailable or check failed
+    API->>API: template answer from verified records
+  end
+  API->>DB: store message, citations, metadata
+  API-->>FE: answer, citations, recommended, follow-up questions, disclaimer
+  FE-->>U: rendered answer with source links

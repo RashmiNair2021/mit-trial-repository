@@ -1,0 +1,21 @@
+flowchart TB
+  subgraph Host["Windows laptop (Docker Desktop) or Linux server"]
+    subgraph Compose["docker compose"]
+      FE["frontend: nginx serving built React app, proxies /api → backend"]
+      BE["backend: uvicorn (FastAPI) · runs Alembic on start"]
+      WK["worker: Celery"]
+      BT["beat: Celery scheduler"]
+      DB[("db: pgvector/pgvector:pg16 · volume pgdata")]
+      RD[("redis:7")]
+      OL["ollama (optional profile 'llm') · volume models"]
+    end
+    VOL[("volume: documents storage")]
+  end
+  U["Users' browsers"] -->|":8080"| FE
+  FE --> BE
+  BE --> DB & RD & VOL
+  WK --> DB & RD & VOL
+  BT --> RD
+  BE -.-> OL
+  WK -.-> OL
+  BE -.SMTP.-> MAIL["Mail server (optional)"]
