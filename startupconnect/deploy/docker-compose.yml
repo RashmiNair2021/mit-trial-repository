@@ -1,0 +1,71 @@
+# StartupConnect – full stack. Usage (from this folder):
+#   cp .env.example .env   # then edit secrets
+#   docker compose up -d --build
+#   docker compose --profile llm up -d      # also start Ollama (local LLM, CPU)
+name: startupconnect
+
+x-backend: &backend
+  image: startupconnect-backend:latest
+  build: ../backend
+  env_file: .env
+  environment:
+    SC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    SC_REDIS_URL: redis://redis:6379/0
+    SC_STORAGE_DIR: /data/storage
+  volumes:
+    - documents:/data/storage
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+  restart: unless-stopped
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  backend:
+    <<: *backend
+    command: ["api"]
+
+  worker:
+    <<: *backend
+    command: ["worker"]
+    healthcheck: { disable: true }
+
+  beat:
+    <<: *backend
+    command: ["beat"]
+    healthcheck: { disable: true }
+
+  frontend:
+    image: startupconnect-frontend:latest
+    build: ../frontend
+    ports: ["${HTTP_PORT:-8080}:80"]
+    depends_on: [backend]
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["llm"]
+    volumes: [ollama:/root/.ollama]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  documents:
+  ollama:
