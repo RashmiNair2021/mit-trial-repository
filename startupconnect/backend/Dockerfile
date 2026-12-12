@@ -11,6 +11,8 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -f /run/secrets/extra_ca ]; then export PIP_CERT=/run/secrets/extra_ca; fi; \
     pip install -r requirements.txt
 COPY . .
+# Strip Windows line endings (CRLF) in case the repository was checked out on Windows
+RUN sed -i 's/\r$//' /app/docker-entrypoint.sh
 RUN useradd --create-home --uid 10001 sc && mkdir -p /data/storage && chown -R sc /app /data
 USER sc
 ENV SC_STORAGE_DIR=/data/storage
