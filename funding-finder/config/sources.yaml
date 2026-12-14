@@ -1,0 +1,47 @@
+# Where to look for funding calls. Disable a source with `enabled: false`.
+#
+# type: html_listing  - page that lists calls; every link that looks like a call
+#                       (or PDF) is opened and read. Optional `link_selector`
+#                       (CSS) narrows which links are followed.
+# type: rss           - RSS/Atom feed. `fetch_items: true` also opens each item.
+# type: grants_gov    - US federal grants via the public grants.gov API.
+# type: local_json    - your own list (see sample_data/opportunities.json).
+#
+# default_countries applies when a call does not name a country itself.
+# dayfirst: true reads 05/03/2027 as 5 March (Indian/European style).
+#
+# Government sites change layout often. If a source returns nothing, open
+# the URL in a browser and update it (or add a link_selector).
+
+cache_dir: ~/.cache/funding_finder
+cache_hours: 24
+delay_seconds: 1.5     # pause between requests to the same site
+
+sources:
+  - name: BIRAC calls for proposals
+    type: html_listing
+    url: https://birac.nic.in/cfp.php
+    default_countries: [india]
+    max_items: 25
+
+  - name: DST calls for proposals
+    type: html_listing
+    url: https://dst.gov.in/call-for-proposals
+    default_countries: [india]
+    max_items: 25
+
+  - name: Grants.gov (US federal)
+    type: grants_gov
+    max_items: 20
+    dayfirst: false
+
+  # Add more, for example:
+  # - name: My university research office
+  #   type: html_listing
+  #   url: https://example.edu/research/funding-calls
+  #   link_selector: "table.calls a"
+  #   default_countries: [india]
+  #
+  # - name: Curated list
+  #   type: local_json
+  #   path: ../sample_data/opportunities.json

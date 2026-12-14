@@ -1,0 +1,21 @@
+[project]
+name = "funding-finder"
+version = "0.1.0"
+description = "Speak a funding request in any language; get funding calls checked against deterministic eligibility rules."
+requires-python = ">=3.10"
+dependencies = ["requests>=2.31", "beautifulsoup4>=4.12", "pyyaml>=6.0", "python-dateutil>=2.8"]
+
+[project.optional-dependencies]
+voice = ["faster-whisper>=1.0", "sounddevice>=0.4", "numpy>=1.24"]
+pdf = ["pypdf>=4.0"]
+test = ["pytest>=7"]
+
+[project.scripts]
+funding-finder = "funding_finder.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["funding_finder"]

@@ -1,0 +1,107 @@
+# Deterministic eligibility rules, evaluated in order for every funding call.
+#
+#   opportunity_field  - fact taken from the call (see funding_finder/models.py)
+#   profile_field      - value from profile.yaml
+#   op                 - comparison (see OPERATORS in funding_finder/rules.py):
+#       deadline_not_passed      deadline >= today (+ min_days_left)
+#       includes_profile         call's allowed list contains one of your values
+#       limit_at_least_profile   call's maximum >= your value   (max age, max org age)
+#       minimum_at_most_profile  call's minimum <= your value   (min age)
+#       flag_requires_profile    if the call sets the flag, your profile must too
+#       amount_at_least          call's max award >= your min_amount
+#       overlaps_profile         call and profile share a value (topic match)
+#   severity           - hard: decides the verdict.  soft: only affects ranking.
+#   when_unspecified   - what to answer when the call does not state the fact:
+#                        pass (no restriction), unknown (check manually) or fail.
+#
+# Verdict: any hard FAIL -> NOT ELIGIBLE; else any hard UNKNOWN -> NEEDS REVIEW;
+# else ELIGIBLE.
+
+rules:
+  - id: deadline
+    description: Application window still open
+    opportunity_field: deadline
+    op: deadline_not_passed
+    min_days_left: 0
+    severity: hard
+    when_unspecified: unknown
+
+  - id: applicant_type
+    description: Your type of applicant can apply
+    label: applicant type
+    opportunity_field: applicant_types
+    profile_field: applicant_types
+    op: includes_profile
+    severity: hard
+    when_unspecified: unknown
+
+  - id: country
+    description: Open to applicants from your country
+    label: country
+    opportunity_field: countries
+    profile_field: country
+    op: includes_profile
+    severity: hard
+    when_unspecified: unknown
+
+  - id: region
+    description: Not restricted to other states/regions
+    label: region
+    opportunity_field: regions
+    profile_field: region
+    op: includes_profile
+    severity: hard
+    when_unspecified: pass
+
+  - id: women_only
+    description: Women-led requirement
+    label: women-only
+    opportunity_field: women_only
+    profile_field: woman_led
+    op: flag_requires_profile
+    severity: hard
+    when_unspecified: pass
+
+  - id: max_age
+    description: Applicant age limit
+    label: age limit
+    opportunity_field: age_max
+    profile_field: age
+    op: limit_at_least_profile
+    severity: hard
+    when_unspecified: pass
+
+  - id: min_age
+    description: Minimum applicant age
+    label: minimum age
+    opportunity_field: age_min
+    profile_field: age
+    op: minimum_at_most_profile
+    severity: hard
+    when_unspecified: pass
+
+  - id: org_age
+    description: Organisation age limit
+    label: organisation age limit
+    opportunity_field: org_age_max_years
+    profile_field: org_age_years
+    op: limit_at_least_profile
+    severity: hard
+    when_unspecified: pass
+
+  - id: amount
+    description: Award is large enough
+    opportunity_field: amount_max
+    profile_field: min_amount
+    op: amount_at_least
+    severity: soft
+    when_unspecified: unknown
+
+  - id: sector
+    description: Topic matches your sectors
+    label: sector
+    opportunity_field: sectors
+    profile_field: sectors
+    op: overlaps_profile
+    severity: soft
+    when_unspecified: unknown

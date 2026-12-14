@@ -1,0 +1,28 @@
+# Your eligibility profile. The rules in rules.yaml compare each funding call
+# against these values. Leave a field empty (or delete it) if it does not apply;
+# rules that need it will then answer NEEDS REVIEW instead of guessing.
+
+# What kind of applicant you are. Choose from: startup, msme, company,
+# researcher, student, university, ngo, individual, government
+applicant_types: [researcher, university]
+
+country: india          # india, usa, uk, eu, germany, ... (see funding_finder/vocab.py)
+region: maharashtra     # Indian state / UT, lower case, spaces as underscores
+
+# Topics you work on (same names as SECTORS in funding_finder/vocab.py)
+sectors: [ai, healthcare, education]
+
+woman_led: null         # true / false. Calls "for women only" need true.
+birth_year: null        # or set age: directly
+age: null
+founded_year: null      # organisation founding year, for "incorporated < N years" rules
+org_age_years: null
+
+# Ignore calls that offer less than this (in `currency`). null = no minimum.
+min_amount: null
+currency: INR
+# Fixed conversion rates into `currency`, so amount rules stay deterministic.
+fx_rates:
+  USD: 85
+  EUR: 92
+  GBP: 108
