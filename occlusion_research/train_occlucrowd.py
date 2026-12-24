@@ -44,6 +44,8 @@ def find_split(root, part, split):
     if part == "QNRF":
         for d in sorted(glob.glob(os.path.join(root, "**", split.capitalize()), recursive=True) + glob.glob(os.path.join(root, "**", split), recursive=True)):
             items = [(f, os.path.splitext(f)[0] + "_ann.mat") for f in sorted(glob.glob(os.path.join(d, "*.jpg")))]
+            if not items:  # Kaggle copy: train/images/img_0001.jpg and train/gt/img_0001_ann.mat
+                items = [(f, os.path.join(d, "gt", os.path.splitext(os.path.basename(f))[0] + "_ann.mat")) for f in sorted(glob.glob(os.path.join(d, "images", "*.jpg")))]
             if items and all(os.path.exists(m) for _, m in items):
                 want = {"train": 1201, "test": 334}[split]
                 if len(items) != want: print(f"WARNING: {len(items)} {split} images; the official UCF-QNRF split has {want}")
