@@ -60,11 +60,27 @@ def find_split(root, part, split):
     raise SystemExit(f"Could not find part_{part}*/{split}_data with images and ground truth under {root}")
 
 
+def load_points(mat, w, h):
+    """Head points and the share of them that lie clearly outside a w x h image."""
+    m = loadmat(mat); pts = np.asarray(m["annPoints"] if "annPoints" in m else m["image_info"][0, 0][0, 0][0], np.float32).reshape(-1, 2)
+    return pts, ((pts < -.02 * max(h, w)) | (pts > np.float32([w, h]) + .02 * max(h, w))).any(1).mean() if len(pts) else 0
+
+
+def drop_mislabelled(items):
+    """Leave out TRAINING images whose points do not fit the image. In UCF-QNRF as published these are img_0191, img_1066 and
+    img_1070: part of their points were saved at another scale. Test images are never dropped."""
+    def bad(it):
+        with Image.open(it[0]) as im: return load_points(it[1], *im.size)[1] > .05
+    with ThreadPoolExecutor(4) as x: flags = list(x.map(bad, items))
+    out = [os.path.basename(i[0]) for i, b in zip(items, flags) if b]
+    if len(out) > max(1, .01 * len(items)): raise SystemExit(f"{len(out)} of {len(items)} training images have points outside the image. Wrong files or swapped x and y?")
+    if out: print("left out of training, labels do not fit the image:", ", ".join(out))
+    return [i for i, b in zip(items, flags) if not b]
+
+
 def read(item, max_side=2048):
     """RGB image with its longer side limited to max_side, and head points (x, y) in the same frame."""
-    img = np.asarray(Image.open(item[0]).convert("RGB")); m = loadmat(item[1]); h, w = img.shape[:2]
-    pts = np.asarray(m["annPoints"] if "annPoints" in m else m["image_info"][0, 0][0, 0][0], np.float32).reshape(-1, 2)
-    bad = ((pts < -.02 * max(h, w)) | (pts > np.float32([w, h]) + .02 * max(h, w))).any(1).mean() if len(pts) else 0
+    img = np.asarray(Image.open(item[0]).convert("RGB")); h, w = img.shape[:2]; pts, bad = load_points(item[1], w, h)
     if bad > .05: raise SystemExit(f"{item[1]}: {bad:.0%} of the points lie outside the {w} x {h} image. Wrong file or swapped x and y?")
     s = max_side / max(h, w)
     if s < 1:
@@ -275,6 +291,7 @@ def main(a):
     out = os.path.join(a.out, name); os.makedirs(out, exist_ok=True)
     torch.manual_seed(a.seed); torch.backends.cudnn.benchmark = True
     train, test = find_split(a.data, a.part, "train"), find_split(a.data, a.part, "test")
+    train = drop_mislabelled(train)
     order = np.random.default_rng(2026).permutation(len(train))       # same split for every seed and placement
     nv = max(1, len(train) // 10); val = [train[i] for i in order[:nv]]; train = [train[i] for i in order[nv:]]
     if a.limit_test: test = test[:a.limit_test]
@@ -359,6 +376,7 @@ def fake_dataset(root, n=(24, 8), hw=(256, 320), seed=0, qnrf=False):
 
 def self_test(parser):
     import tempfile
+    from scipy.io import savemat
     with tempfile.TemporaryDirectory() as t:
         fake_dataset(t)
         # occluders: right coverage, no use of labels, anchoring really does cover more people
@@ -374,6 +392,7 @@ def self_test(parser):
         # UCF-QNRF: large images are shrunk, points move with them, and no head is lost
         fake_dataset(t + "/q", (3, 2), (1600, 2560), qnrf=True)
         it = find_split(t + "/q", "QNRF", "train"); st = Store(it, t + "/qc"); im, p = st[0]; raw = loadmat(it[0][1])["annPoints"]
+        savemat(it[1][1], {"annPoints": loadmat(it[1][1])["annPoints"] * 3}); assert drop_mislabelled(it) == [it[0], it[2]]   # wrong scale
         dark = [im[int(y), int(x)].mean() for x, y in p]
         assert im.shape == (1280, 2048, 3) and len(p) == len(raw) and np.allclose(p, raw * .8, atol=.01) and max(dark) < 60, (im.shape, max(dark))
         ds = Crops(st, argparse.Namespace(seed=0, crop=256, crops=1, placement="independent")); assert ds[0][0].shape == (3, 256, 256)
