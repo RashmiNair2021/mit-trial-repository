@@ -1,0 +1,23 @@
+flowchart TD
+    I["Image 3 x 384 x 384"] --> C["Clean view"]
+    I --> P["Occluder pasted at a position<br/>drawn without the annotations<br/>(training only)"]
+    P --> O["Occluded view, same head points"]
+    C --> E["Shared ConvNeXt-T encoder<br/>strides 8 / 16 / 32"]
+    O --> E
+    E --> V["Visibility map v (1 x 12 x 12)"]
+    E --> X["Evidence-weighted context<br/>attention bias log v"]
+    V --> X
+    X --> F["Top-down fusion (128 x 48 x 48)"]
+    F --> T["Total density (1 x 48 x 48)"]
+    F --> K["Class shares (3 x 48 x 48)<br/>visible / partial / full"]
+    F --> A["Dispersion (1 x 6 x 6)"]
+    T --> D["Class densities = total x shares"]
+    K --> D
+    T --> N["Sum: predicted count"]
+    T --> S["Negative binomial sigma"]
+    A --> S
+    N --> Q["Conformal interval per occlusion group"]
+    S --> Q
+    D --> G["Occlusion group of the image"]
+    G --> Q
+    Q --> R["Count with 90% interval"]
