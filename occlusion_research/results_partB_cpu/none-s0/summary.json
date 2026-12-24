@@ -1,0 +1,32 @@
+{
+ "args": {
+  "data": "SHB",
+  "part": "B",
+  "placement": "none",
+  "epochs": 10,
+  "crop": 256,
+  "crops": 2,
+  "batch": 4,
+  "lr": 0.0001,
+  "head_lr": 5,
+  "ema": 0.99,
+  "freeze": 0,
+  "seed": 0,
+  "workers": 1,
+  "eval_every": 2,
+  "sites": 3,
+  "variants": 1,
+  "limit_test": 0,
+  "out": "runs",
+  "name": "",
+  "pretrained": true,
+  "self_test": false,
+  "device": "cpu"
+ },
+ "heads": 88272,
+ "best_val_mae": 14.870727109909058,
+ "recovery": 0.021964598957695664,
+ "sites_with_people": 509,
+ "hallucination": 0.02909720279045662,
+ "empty_sites": 439
+}
