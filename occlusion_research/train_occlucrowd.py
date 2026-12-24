@@ -10,7 +10,7 @@ Everything else is identical between the three, so their difference is the effec
 
 Rules the code enforces
   * The ground-truth count never changes: people behind an occluder still count.
-  * The network receives the image only. Masks are used in the training loss and for scoring.
+  * The network receives the image only. Masks are used only for scoring.
   * The checkpoint is chosen on CLEAN validation images; test images are used once, at the end.
   * Test occluders use shapes never seen in training, and the same ones for every model.
 
@@ -158,15 +158,10 @@ class Crops(Dataset):
         if rng.random() < .1: img = np.repeat(img.mean(2, keepdims=True), 3, 2)
         img = img.astype(np.uint8)
         if a.placement == "none":
-            occ, mask = img, np.zeros(img.shape[:2], bool)
+            occ = img
         else:
-            occ, mask = occlude(img, rng, rng.uniform(.05, .7), TRAIN_SHAPES, pts if a.placement == "anchored" else None)
-        return to_tensor(img), to_tensor(occ), torch.from_numpy(mask.astype(np.float32))[None], \
-            torch.from_numpy(cells(pts, a.crop, a.crop))[None], torch.from_numpy(np.asarray(pts, np.float32))
-
-
-def collate(b):
-    c = list(zip(*b)); return [torch.stack(x) for x in c[:4]] + [list(c[4])]
+            occ, _ = occlude(img, rng, rng.uniform(.05, .7), TRAIN_SHAPES, pts if a.placement == "anchored" else None)
+        return to_tensor(img), to_tensor(occ), torch.from_numpy(cells(pts, a.crop, a.crop))[None]
 
 
 class TestSet(Dataset):
@@ -194,51 +189,28 @@ class TestSet(Dataset):
 
 
 # ---------------------------------------------------------------- loss
-def bayesian_loss(d, pts, keep=None, sigma=8.0, bg=.15):
-    """Point-supervised Bayesian loss (Ma et al., ICCV 2019) with a background term.
-    keep: cells to score; density elsewhere is ignored here and handled by region_loss."""
-    b, _, h, w = d.shape
-    ys, xs = (torch.arange(n, device=d.device) * STRIDE + STRIDE / 2 for n in (h, w))
-    grid = torch.stack([xs.repeat(h), ys.repeat_interleave(w)], 1).float()
-    tot = d.sum() * 0
-    for i in range(b):
-        v, p = d[i].flatten(), pts[i]
-        if keep is not None: v = v * keep[i].flatten()
-        if len(p) == 0: tot = tot + v.sum(); continue
-        dist = torch.cdist(p, grid) ** 2
-        near = dist.min(0, keepdim=True).values
-        dist = torch.cat([dist, (min(h, w) * STRIDE * bg) ** 2 / (near + 1e-5)])
-        e = (torch.softmax(-dist / (2 * sigma ** 2), 0) * v).sum(1)
-        tot = tot + (1 - e[:-1]).abs().sum() + e[-1].abs()
-    return tot / b
+def count_loss(d, gt):
+    """Poisson likelihood of head counts in blocks of 8, 16, 32, 64 and 128 pixels.
 
-
-def region_loss(d, gt, m, block=8):
-    """Squared count error behind occluders, over blocks and in total. Its minimiser is the EXPECTED
-    number of hidden people, which is why it is squared and why it replaces the L1 loss there."""
-    dm, gm = d * m, gt * m
-    n, p = gm.sum((1, 2, 3)), dm.sum((1, 2, 3))
-    k = lambda x: F.avg_pool2d(x, block, divisor_override=1)
-    local = ((k(dm) - k(gm)) ** 2).sum((1, 2, 3))
-    return (((p - n) ** 2 + local) / (n + 1)).mean()
+    Its minimiser is the EXPECTED count given the image, which is the right target both where people are
+    visible and behind an occluder, so one loss covers both. Absolute-error losses target the median
+    instead. In sparse scenes the median of a cell is zero: with the Bayesian loss this network
+    collapsed to predicting nobody on ShanghaiTech B."""
+    t = 0
+    for k in (1, 2, 4, 8, 16):
+        p, g = (F.avg_pool2d(x, k, divisor_override=1) for x in (d, gt))
+        t = t + (p - g * torch.log(p + 1e-6)).sum((1, 2, 3)).mean()
+    return t
 
 
 def cell_mask(mask): return (F.avg_pool2d(mask, STRIDE) > .5).float()
 
 
-def losses(net, clean, occ, mask, gt, pts, placement, amp):
-    dev = clean.device.type
+def losses(net, clean, occ, gt, placement, amp):
     def run(x):
-        with torch.autocast(dev, torch.float16, enabled=amp): return net(x)["total"]
-    d = run(clean).float()
-    if placement == "none": return bayesian_loss(d, pts), torch.zeros(())
-    o, m = run(occ).float(), cell_mask(mask)
-    vis = []
-    for i, p in enumerate(pts):
-        c = (p // STRIDE).long().clamp(0, m.shape[-1] - 1)
-        vis.append(p[m[i, 0, c[:, 1], c[:, 0]] == 0])
-    base, reg = .5 * (bayesian_loss(d, pts) + bayesian_loss(o, vis, 1 - m)), region_loss(o, gt, m)
-    return base + reg, reg.detach()
+        with torch.autocast(clean.device.type, torch.float16, enabled=amp): return net(x)["total"]
+    a = count_loss(run(clean).float(), gt)
+    return a if placement == "none" else .5 * (a + count_loss(run(occ).float(), gt))
 
 
 # ---------------------------------------------------------------- evaluation
@@ -302,21 +274,24 @@ def main(a):
         scaler.load_state_dict(k["scaler"]); start, best, log = k["epoch"], k["best"], k["log"]; print("resumed at epoch", start)
     vset, step = TestSet(val, [0]), start * per
     for ep in range(start, a.epochs):
-        ds.epoch = ep; net.train(); t0, tot, reg, nb = time.time(), 0., 0., 0
+        ds.epoch = ep; net.train(); t0, tot, nb = time.time(), 0., 0
         g = torch.Generator().manual_seed(a.seed * 10007 + ep)
-        for clean, occ, mask, gt, pts in DataLoader(ds, a.batch, shuffle=True, drop_last=len(ds) >= a.batch, num_workers=a.workers, collate_fn=collate, generator=g):
-            clean, occ, mask, gt = (x.to(a.device, non_blocking=True) for x in (clean, occ, mask, gt))
-            loss, r = losses(net, clean, occ, mask, gt, [p.to(a.device) for p in pts], a.placement, amp)
+        for clean, occ, gt in DataLoader(ds, a.batch, shuffle=True, drop_last=len(ds) >= a.batch, num_workers=a.workers, generator=g):
+            clean, occ, gt = (x.to(a.device, non_blocking=True) for x in (clean, occ, gt))
+            loss = losses(net, clean, occ, gt, a.placement, amp)
             if not torch.isfinite(loss): raise SystemExit(f"Loss became {loss.item()} at epoch {ep + 1}. Lower --lr.")
             opt.zero_grad(set_to_none=True); scaler.scale(loss).backward(); scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(enc + head, 5 * a.batch); scaler.step(opt); scaler.update(); sched.step(); step += 1
             decay = min(a.ema, (1 + step) / (10 + step))
             with torch.no_grad():
                 for e, p in zip(ema.parameters(), net.parameters()): e.lerp_(p, 1 - decay)
-            tot += loss.item(); reg += r.item(); nb += 1
-        line = dict(epoch=ep + 1, loss=tot / nb, region=reg / nb, minutes=(time.time() - t0) / 60)
+            tot += loss.item(); nb += 1
+        line = dict(epoch=ep + 1, loss=tot / nb, minutes=(time.time() - t0) / 60)
         if (ep + 1) % a.eval_every == 0 or ep + 1 == a.epochs:
             v = evaluate(ema, vset, a, name); line["val_mae"] = float((v["pred"] - v["gt"]).abs().mean())
+            line["val_bias"] = float((v["pred"] - v["gt"]).mean())
+            if ep >= 1 and v["pred"].sum() < .1 * v["gt"].sum():
+                raise SystemExit("Training collapsed: the model predicts almost nobody. Lower --lr or change --seed.")
             if line["val_mae"] < best: best = line["val_mae"]; torch.save(ema.state_dict(), bestf)
         log.append(line); print("  ".join(f"{k} {x:.3g}" if isinstance(x, float) else f"{k} {x}" for k, x in line.items()), flush=True)
         torch.save(dict(net=net.state_dict(), ema=ema.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(), scaler=scaler.state_dict(),
@@ -362,10 +337,10 @@ def self_test(parser):
                         for _ in range(40)]) / 60 for q in (None, pts)]
         print(f"people hidden at 20% coverage: independent {hid[0]:.2f}, anchored {hid[1]:.2f}"); assert hid[1] > 2 * hid[0]
         assert cells(np.float32([[-3, 5], [600, 400]]), 384, 512).sum() == 2
-        # Bayesian loss: near zero for correct density, larger when people are missed or invented
-        p = [torch.tensor([[60., 60.], [180., 100.]])]; g = torch.from_numpy(cells(p[0].numpy(), 256, 256))[None, None]
-        L = [bayesian_loss(x, p).item() for x in (g, g * 0, g + .01)]; print("Bayesian loss (right, missed, invented):", [round(x, 2) for x in L])
-        assert L[0] < .1 and L[1] > 1.9 and L[2] > 1
+        # the loss is minimised by the mean count, not by zero, when most cells are empty
+        g = (torch.rand(1, 1, 256, 256, generator=torch.Generator().manual_seed(0)) < .01).float()
+        lev = [0.0, .003, g.mean().item(), .03]; L = [count_loss(torch.full_like(g, x), g).item() for x in lev]
+        print("loss at constant density", dict(zip([round(x, 4) for x in lev], [round(x) for x in L]))); assert min(L) == L[2]
         res = {}
         for pl in ("none", "anchored", "independent"):
             a = parser.parse_args(["--data", t, "--placement", pl, "--epochs", "2", "--crop", "256", "--batch", "4", "--no-pretrained", "--workers", "2",
@@ -384,7 +359,7 @@ if __name__ == "__main__":
     q.add_argument("--placement", default="independent", choices=["independent", "anchored", "none"])
     q.add_argument("--epochs", type=int, default=150); q.add_argument("--crop", type=int, default=384, help="multiple of 64")
     q.add_argument("--crops", type=int, default=2, help="crops per image per epoch"); q.add_argument("--batch", type=int, default=8)
-    q.add_argument("--lr", type=float, default=5e-5, help="encoder learning rate"); q.add_argument("--head-lr", type=float, default=5, help="head multiplier")
+    q.add_argument("--lr", type=float, default=1e-4, help="encoder learning rate"); q.add_argument("--head-lr", type=float, default=5, help="head multiplier")
     q.add_argument("--ema", type=float, default=.998); q.add_argument("--freeze", type=int, default=0, help="encoder stages to freeze (of 8)")
     q.add_argument("--seed", type=int, default=0); q.add_argument("--workers", type=int, default=2)
     q.add_argument("--eval-every", type=int, default=5); q.add_argument("--sites", type=int, default=4, help="single-occluder tests per image")
