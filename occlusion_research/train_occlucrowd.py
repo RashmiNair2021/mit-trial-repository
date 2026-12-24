@@ -1,6 +1,7 @@
-"""Train and test OccluCrowdFormer on ShanghaiTech with count-preserving occluders.
+"""Train and test OccluCrowdFormer on ShanghaiTech or UCF-QNRF with count-preserving occluders.
 
   python train_occlucrowd.py --data /path/to/ShanghaiTech --placement independent
+  python train_occlucrowd.py --data /path/to/UCF-QNRF_ECCV18 --part QNRF --crop 512 --crops 1
   python train_occlucrowd.py --self-test          # synthetic images, a few minutes on a CPU
 
 --placement   independent  occluders placed without looking at the annotations (proposed)
@@ -17,7 +18,8 @@ Rules the code enforces
 Severity is the share of the IMAGE AREA covered. Results at a given severity are comparable with
 another study only if it uses the same occluded images.
 """
-import argparse, copy, glob, json, math, os, time
+import argparse, copy, glob, hashlib, json, math, os, time
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
@@ -38,25 +40,53 @@ TRAIN_SHAPES, TEST_SHAPES = ("panel", "pole", "polygon"), ("tree", "vehicle", "u
 
 # ---------------------------------------------------------------- data
 def find_split(root, part, split):
+    """[(image, annotation), ...]. part: A or B (ShanghaiTech) or QNRF."""
+    if part == "QNRF":
+        for d in sorted(glob.glob(os.path.join(root, "**", split.capitalize()), recursive=True) + glob.glob(os.path.join(root, "**", split), recursive=True)):
+            items = [(f, os.path.splitext(f)[0] + "_ann.mat") for f in sorted(glob.glob(os.path.join(d, "*.jpg")))]
+            if items and all(os.path.exists(m) for _, m in items):
+                want = {"train": 1201, "test": 334}[split]
+                if len(items) != want: print(f"WARNING: {len(items)} {split} images; the official UCF-QNRF split has {want}")
+                return items
+        raise SystemExit(f"Could not find {split.capitalize()}/img_XXXX.jpg with img_XXXX_ann.mat under {root}")
     for d in sorted(glob.glob(os.path.join(root, "**", f"{split}_data"), recursive=True)):
         if f"part_{part}".lower() in d.lower():
             gt = [g for g in glob.glob(os.path.join(d, "ground*truth*")) if os.path.isdir(g)]
             if gt and os.path.isdir(os.path.join(d, "images")):
-                items = []
-                for f in sorted(glob.glob(os.path.join(d, "images", "*.jpg"))):
-                    n = os.path.splitext(os.path.basename(f))[0]
-                    items.append((f, os.path.join(gt[0], f"GT_{n}.mat")))
-                return items
+                return [(f, os.path.join(gt[0], f"GT_{os.path.splitext(os.path.basename(f))[0]}.mat"))
+                        for f in sorted(glob.glob(os.path.join(d, "images", "*.jpg")))]
     raise SystemExit(f"Could not find part_{part}*/{split}_data with images and ground truth under {root}")
 
 
 def read(item, max_side=2048):
-    img = np.asarray(Image.open(item[0]).convert("RGB"))
-    pts = np.asarray(loadmat(item[1])["image_info"][0, 0][0, 0][0], np.float32).reshape(-1, 2)
-    s = max_side / max(img.shape[:2])
+    """RGB image with its longer side limited to max_side, and head points (x, y) in the same frame."""
+    img = np.asarray(Image.open(item[0]).convert("RGB")); m = loadmat(item[1]); h, w = img.shape[:2]
+    pts = np.asarray(m["annPoints"] if "annPoints" in m else m["image_info"][0, 0][0, 0][0], np.float32).reshape(-1, 2)
+    bad = ((pts < -.02 * max(h, w)) | (pts > np.float32([w, h]) + .02 * max(h, w))).any(1).mean() if len(pts) else 0
+    if bad > .05: raise SystemExit(f"{item[1]}: {bad:.0%} of the points lie outside the {w} x {h} image. Wrong file or swapped x and y?")
+    s = max_side / max(h, w)
     if s < 1:
-        img, pts = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA), pts * s
+        size = (round(w * s), round(h * s))
+        img, pts = cv2.resize(img, size, interpolation=cv2.INTER_AREA), pts * np.float32([size[0] / w, size[1] / h])
     return img, pts
+
+
+class Store:
+    """Decoded, resized images on local disk, opened one at a time. UCF-QNRF would need about 10 GB of memory otherwise."""
+
+    def __init__(self, items, folder):
+        os.makedirs(folder, exist_ok=True); self.names = [os.path.basename(i[0]) for i in items]
+        self.base = [os.path.join(folder, hashlib.md5(os.path.abspath(i[0]).encode()).hexdigest()) for i in items]
+        def make(k):
+            b = self.base[k]
+            if not os.path.exists(b + "_p.npy"):
+                img, pts = read(items[k]); np.save(b + "_t.npy", img); os.replace(b + "_t.npy", b + "_i.npy")
+                np.save(b + "_t.npy", pts); os.replace(b + "_t.npy", b + "_p.npy")          # written last: marks the pair as complete
+        with ThreadPoolExecutor(4) as x: list(x.map(make, range(len(items))))
+        self.pts = [np.load(b + "_p.npy") for b in self.base]
+
+    def __len__(self): return len(self.base)
+    def __getitem__(self, i): return np.load(self.base[i] + "_i.npy", mmap_mode="r"), self.pts[i]
 
 
 def to_tensor(img):
@@ -139,19 +169,16 @@ def occlude(img, rng, cover, kinds, anchors=None):
 
 
 class Crops(Dataset):
-    def __init__(self, items, a):
-        self.a, self.epoch, self.items = a, 0, items
-        self.mem = [read(i) for i in items]
+    def __init__(self, store, a): self.a, self.epoch, self.mem = a, 0, store
 
     def __len__(self): return len(self.mem) * self.a.crops
 
     def __getitem__(self, i):
         a, rng = self.a, np.random.default_rng((self.a.seed, self.epoch, i))
         img, pts = self.mem[i % len(self.mem)]
-        s = max(rng.uniform(.75, 1.25), a.crop / min(img.shape[:2]))
-        h, w = (max(a.crop, round(x * s)) for x in img.shape[:2])
-        y, x = rng.integers(0, h - a.crop + 1), rng.integers(0, w - a.crop + 1)
-        img, pts = cv2.resize(img, (w, h))[y:y + a.crop, x:x + a.crop], pts * s - np.float32([x, y])
+        c = min(round(a.crop / rng.uniform(.75, 1.25)), *img.shape[:2])        # window in the source image
+        y, x = rng.integers(0, img.shape[0] - c + 1), rng.integers(0, img.shape[1] - c + 1)
+        img, pts = cv2.resize(np.array(img[y:y + c, x:x + c]), (a.crop, a.crop)), (pts - np.float32([x, y])) * (a.crop / c)
         pts = pts[((pts >= 0) & (pts < a.crop)).all(1)]
         if rng.random() < .5: img, pts = img[:, ::-1], np.stack([a.crop - 1e-3 - pts[:, 0], pts[:, 1]], 1)
         img = np.clip(img.astype(np.float32) * rng.uniform(.7, 1.3) + rng.uniform(-25, 25), 0, 255)
@@ -167,20 +194,20 @@ class Crops(Dataset):
 class TestSet(Dataset):
     """Same occluded images for every model. The generator never receives the head points."""
 
-    def __init__(self, items, conditions, sites=0, variants=3):
-        self.items = items
-        self.jobs = [(i, s, v) for i in range(len(items)) for s in conditions for v in range(variants if s else 1)]
-        self.jobs += [(i, -1, v) for i in range(len(items)) for v in range(sites)]   # -1: one occluder per image
+    def __init__(self, store, conditions, sites=0, variants=3):
+        self.items = store
+        self.jobs = [(i, s, v) for i in range(len(store)) for s in conditions for v in range(variants if s else 1)]
+        self.jobs += [(i, -1, v) for i in range(len(store)) for v in range(sites)]   # -1: one occluder per image
 
     def __len__(self): return len(self.jobs)
 
     def __getitem__(self, j):
         i, s, v = self.jobs[j]
-        img, pts = read(self.items[i]); rng = np.random.default_rng((77, i, s + 1, v))
+        img, pts = self.items[i]; img = np.array(img); rng = np.random.default_rng((77, i, s + 1, v))
         H, W = img.shape[:2]; mask = np.zeros((H, W), bool)
         if s > 0: img, mask = occlude(img, rng, s / 100, TEST_SHAPES)
         elif s < 0:
-            img = img.copy(); k = rng.uniform(.15, .35) * min(H, W)
+            k = rng.uniform(.15, .35) * min(H, W)
             paste(img, mask, rng, TEST_SHAPES, k, k, rng.uniform(k / 2, H - k / 2), rng.uniform(k / 2, W - k / 2))
         h, w = -(-H // 32) * 32, -(-W // 32) * 32
         img, mask = (np.pad(x, ((0, h - H), (0, w - W)) + ((0, 0),) * (x.ndim - 2)) for x in (img, mask))
@@ -222,7 +249,7 @@ def evaluate(net, ds, a, name):
         with torch.autocast(a.device, torch.float16, enabled=a.device == "cuda"):
             d = net(img.to(a.device, memory_format=torch.channels_last))["total"].float().cpu()
         i, s, v = ds.jobs[int(j)]; m = cell_mask(mask)
-        rows.append(dict(model=name, image=os.path.basename(ds.items[i][0]), severity=s, variant=v, gt=int(n),
+        rows.append(dict(model=name, image=ds.items.names[i], severity=s, variant=v, gt=int(n),
                          pred=d.sum().item(), hidden=(gt * m).sum().item(), pred_hidden=(d * m).sum().item(), covered=float(cov)))
     return pd.DataFrame(rows)
 
@@ -242,14 +269,16 @@ def summarise(p):
 # ---------------------------------------------------------------- training
 def main(a):
     a.device = "cuda" if torch.cuda.is_available() else "cpu"
-    name = a.name or f"{a.placement}-s{a.seed}"
+    name = a.name or ("" if a.part == "B" else a.part + "-") + f"{a.placement}-s{a.seed}"
     out = os.path.join(a.out, name); os.makedirs(out, exist_ok=True)
     torch.manual_seed(a.seed); torch.backends.cudnn.benchmark = True
     train, test = find_split(a.data, a.part, "train"), find_split(a.data, a.part, "test")
     order = np.random.default_rng(2026).permutation(len(train))       # same split for every seed and placement
     nv = max(1, len(train) // 10); val = [train[i] for i in order[:nv]]; train = [train[i] for i in order[nv:]]
     if a.limit_test: test = test[:a.limit_test]
-    heads = sum(len(read(i)[1]) for i in train + val + test)
+    t0 = time.time(); train, val, test = (Store(x, os.path.join(a.cache, a.part)) for x in (train, val, test))
+    heads = sum(len(p) for s in (train, val, test) for p in s.pts)
+    if time.time() - t0 > 20: print(f"images prepared in {(time.time() - t0) / 60:.1f} minutes")
     print(f"{name} on {a.device}: {len(train)} train, {len(val)} validation, {len(test)} test images; {heads:,} heads")
 
     net = OccluCrowdFormer(weights="DEFAULT" if a.pretrained else None)
@@ -307,17 +336,20 @@ def main(a):
     print(t.round(2).to_string()); print(s); return p
 
 
-def fake_dataset(root, n=(24, 8), hw=(256, 320), seed=0):
-    """Tiny synthetic scenes in ShanghaiTech format. For testing the code only."""
+def fake_dataset(root, n=(24, 8), hw=(256, 320), seed=0, qnrf=False):
+    """Tiny synthetic scenes in ShanghaiTech or UCF-QNRF format. For testing the code only."""
     from scipy.io import savemat
     rng = np.random.default_rng(seed)
     for split, k in zip(("train", "test"), n):
         d = os.path.join(root, "part_B", f"{split}_data")
-        os.makedirs(d + "/images", exist_ok=True); os.makedirs(d + "/ground-truth", exist_ok=True)
+        if qnrf: d = os.path.join(root, "UCF-QNRF_ECCV18", split.capitalize()); os.makedirs(d, exist_ok=True)
+        else: os.makedirs(d + "/images", exist_ok=True); os.makedirs(d + "/ground-truth", exist_ok=True)
         for i in range(k):
             img = np.full((*hw, 3), rng.integers(120, 200), np.uint8); c = rng.integers(5, 60)
             pts = np.stack([rng.uniform(6, hw[1] - 6, c), rng.uniform(6, hw[0] - 6, c)], 1)
             for x, y in pts: cv2.circle(img, (int(x), int(y)), 5, (30, 30, 30), -1)
+            if qnrf:
+                Image.fromarray(img).save(f"{d}/img_{i + 1:04d}.jpg", quality=95); savemat(f"{d}/img_{i + 1:04d}_ann.mat", {"annPoints": pts}); continue
             Image.fromarray(img).save(f"{d}/images/IMG_{i + 1}.jpg", quality=95)
             inner = np.empty((1, 1), dtype=[("location", object), ("number", object)]); inner[0, 0] = (pts, c)
             o = np.empty((1, 1), dtype=object); o[0, 0] = inner; savemat(f"{d}/ground-truth/GT_IMG_{i + 1}.mat", {"image_info": o})
@@ -337,17 +369,27 @@ def self_test(parser):
                         for _ in range(40)]) / 60 for q in (None, pts)]
         print(f"people hidden at 20% coverage: independent {hid[0]:.2f}, anchored {hid[1]:.2f}"); assert hid[1] > 2 * hid[0]
         assert cells(np.float32([[-3, 5], [600, 400]]), 384, 512).sum() == 2
+        # UCF-QNRF: large images are shrunk, points move with them, and no head is lost
+        fake_dataset(t + "/q", (3, 2), (1600, 2560), qnrf=True)
+        it = find_split(t + "/q", "QNRF", "train"); st = Store(it, t + "/qc"); im, p = st[0]; raw = loadmat(it[0][1])["annPoints"]
+        dark = [im[int(y), int(x)].mean() for x, y in p]
+        assert im.shape == (1280, 2048, 3) and len(p) == len(raw) and np.allclose(p, raw * .8, atol=.01) and max(dark) < 60, (im.shape, max(dark))
+        ds = Crops(st, argparse.Namespace(seed=0, crop=256, crops=1, placement="independent")); assert ds[0][0].shape == (3, 256, 256)
         # the loss is minimised by the mean count, not by zero, when most cells are empty
         g = (torch.rand(1, 1, 256, 256, generator=torch.Generator().manual_seed(0)) < .01).float()
         lev = [0.0, .003, g.mean().item(), .03]; L = [count_loss(torch.full_like(g, x), g).item() for x in lev]
         print("loss at constant density", dict(zip([round(x, 4) for x in lev], [round(x) for x in L]))); assert min(L) == L[2]
         res = {}
         for pl in ("none", "anchored", "independent"):
-            a = parser.parse_args(["--data", t, "--placement", pl, "--epochs", "2", "--crop", "256", "--batch", "4", "--no-pretrained", "--workers", "2",
-                                   "--out", t + "/runs", "--sites", "2", "--eval-every", "1"])
+            a = parser.parse_args(["--data", t, "--placement", pl, "--epochs", "2", "--crop", "256", "--batch", "4", "--no-pretrained", "--workers", "1",
+                                   "--out", t + "/runs", "--cache", t + "/cache", "--sites", "2", "--eval-every", "1"])
             res[pl] = main(a)
         k = ["image", "severity", "variant", "gt", "hidden", "covered"]
         assert res["none"][k].equals(res["independent"][k]) and res["none"][k].equals(res["anchored"][k])
+        fake_dataset(t + "/q2", (10, 3), (400, 560), qnrf=True)
+        q = main(parser.parse_args(["--data", t + "/q2", "--part", "QNRF", "--epochs", "1", "--crop", "256", "--batch", "4", "--no-pretrained", "--workers", "1",
+                                    "--out", t + "/runs", "--cache", t + "/cache", "--sites", "1", "--variants", "1"]))
+        assert os.path.exists(t + "/runs/QNRF-independent-s0/summary.json") and len(q) == 3 * 9
         main(a)                                                       # finished run resumes and repeats its evaluation
         assert (res["independent"].groupby("image")["gt"].nunique() == 1).all()
     print("\nSelf-test passed. The numbers above mean nothing: two epochs on synthetic dots.")
@@ -355,7 +397,8 @@ def self_test(parser):
 
 if __name__ == "__main__":
     q = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    q.add_argument("--data", default="."); q.add_argument("--part", default="B", choices=["A", "B"])
+    q.add_argument("--data", default="."); q.add_argument("--part", default="B", choices=["A", "B", "QNRF"], help="ShanghaiTech part, or QNRF")
+    q.add_argument("--cache", default="crowd_cache", help="folder on a LOCAL disk; about 13 GB for UCF-QNRF")
     q.add_argument("--placement", default="independent", choices=["independent", "anchored", "none"])
     q.add_argument("--epochs", type=int, default=150); q.add_argument("--crop", type=int, default=384, help="multiple of 64")
     q.add_argument("--crops", type=int, default=2, help="crops per image per epoch"); q.add_argument("--batch", type=int, default=8)

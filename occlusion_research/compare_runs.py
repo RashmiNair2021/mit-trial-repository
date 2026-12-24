@@ -36,8 +36,13 @@ def main(dirs):
     for k in P:
         if not pred[k][key].equals(pred[ref][key]): sys.exit(f"{k} was not tested on the same images as {ref}")
     t = pd.DataFrame({k: p.assign(e=(p["pred"] - p["gt"]).abs()).groupby("severity").e.mean() for k, p in pred.items()})
-    print("MAE by share of image covered. The pilot's occluded images were made differently, so only the 0% row is like for like.\n")
-    print(t.join(pd.DataFrame(PILOT).set_index("severity")).round(2).to_string(), "\n")
+    parts = {json.load(open(f"{d}/summary.json"))["args"]["part"] for d in dirs}
+    if len(parts) > 1: sys.exit(f"These runs use different datasets: {parts}")
+    part = parts.pop(); print(f"Dataset: {part}. MAE by share of image covered.")
+    if part == "B":
+        print("The pilot's occluded images were made differently, so only the 0% row is like for like.")
+        t = t.join(pd.DataFrame(PILOT).set_index("severity"))
+    print("\n" + t.round(2).to_string(), "\n")
     rows = []
     for k in P:
         rec, hal = site_scores(site[k]); ids = site[k].image.unique(); g = {i: x for i, x in site[k].groupby("image")}
@@ -50,7 +55,7 @@ def main(dirs):
         for name, occ in (("clean", False), ("occluded", True)):
             d = per_image(pred[k], occ) - per_image(pred[ref], occ); lo, hi = boot(d)
             print(f"{name} MAE, {k} minus {ref}: {d.mean():+.2f} [{lo:+.2f}, {hi:+.2f}]" + ("" if lo > 0 or hi < 0 else "  (no clear difference)"))
-    pd.concat([p.assign(model=k) for k, p in pred.items()]).to_csv(os.path.join(os.path.dirname(dirs[0].rstrip("/")) or ".", "all_predictions.csv"), index=False)
+    pd.concat([p.assign(model=k) for k, p in pred.items()]).to_csv(os.path.join(os.path.dirname(dirs[0].rstrip("/")) or ".", f"all_predictions_{part}.csv"), index=False)
 
 
 if __name__ == "__main__":

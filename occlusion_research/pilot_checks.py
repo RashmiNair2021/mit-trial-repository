@@ -12,7 +12,7 @@ predictions.csv has one row per model, image, severity and occlusion variant:
   model, image, severity, gt, pred      (optional: variant)
 Common alternative names are recognised; otherwise use --columns gt=my_name pred=other.
 Every model must be scored on the same images and conditions. gt must be the ORIGINAL count.
---train-gt takes a folder of ShanghaiTech .mat files, or a CSV with a count column.
+--train-gt takes a folder of ShanghaiTech or UCF-QNRF .mat files, or a CSV with a count column.
 """
 import argparse, glob, os, sys
 import numpy as np, pandas as pd
@@ -68,7 +68,8 @@ def train_counts(path):
         files = sorted(glob.glob(os.path.join(path, "*.mat")))
         if not files:
             sys.exit(f"No .mat files in {path}")
-        return np.array([len(loadmat(f)["image_info"][0, 0][0, 0][0]) for f in files], float)
+        mats = (loadmat(f) for f in files)
+        return np.array([len(m["annPoints"] if "annPoints" in m else m["image_info"][0, 0][0, 0][0]) for m in mats], float)
     c = pd.read_csv(path)
     col = next((x for x in c.columns if x.lower() in ["count"] + ALIASES["gt"]), None)
     if col is None:
