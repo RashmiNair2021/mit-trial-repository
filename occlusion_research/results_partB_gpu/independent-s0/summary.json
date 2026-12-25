@@ -1,0 +1,32 @@
+{
+ "args": {
+  "data": "/root/.cache/kagglehub/datasets/tthien/shanghaitech/versions/1",
+  "part": "B",
+  "placement": "independent",
+  "epochs": 150,
+  "crop": 384,
+  "crops": 2,
+  "batch": 8,
+  "lr": 0.0001,
+  "head_lr": 5,
+  "ema": 0.998,
+  "freeze": 0,
+  "seed": 0,
+  "workers": 2,
+  "eval_every": 5,
+  "sites": 4,
+  "variants": 3,
+  "limit_test": 0,
+  "out": "/content/drive/MyDrive/occlucrowd_runs",
+  "name": "",
+  "pretrained": true,
+  "self_test": false,
+  "device": "cuda"
+ },
+ "heads": 88272,
+ "best_val_mae": 6.427768707275391,
+ "recovery": 1.0104710191972615,
+ "sites_with_people": 683,
+ "hallucination": 0.0998128818843432,
+ "empty_sites": 581
+}
