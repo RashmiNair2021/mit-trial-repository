@@ -1,0 +1,1 @@
+PRELIMINARY. Training stopped at epoch 98 of 150; this is the best validation checkpoint so far (epoch 55). Tested on CPU with one occluded version per image and severity (variant 0) and all 1,264 single-occluder sites (severity -1). Do not cite as final.
