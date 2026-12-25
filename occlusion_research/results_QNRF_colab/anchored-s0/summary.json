@@ -1,0 +1,33 @@
+{
+ "args": {
+  "data": "/root/.cache/kagglehub/datasets/kokunsyu/ucf-qnrf-eccv18/versions/1",
+  "part": "QNRF",
+  "cache": "/content/cache",
+  "placement": "anchored",
+  "epochs": 100,
+  "crop": 512,
+  "crops": 1,
+  "batch": 8,
+  "lr": 0.0001,
+  "head_lr": 5,
+  "ema": 0.998,
+  "freeze": 0,
+  "seed": 0,
+  "workers": 2,
+  "eval_every": 5,
+  "sites": 4,
+  "variants": 1,
+  "limit_test": 0,
+  "out": "/content/drive/MyDrive/occlucrowd_runs",
+  "name": "",
+  "pretrained": true,
+  "self_test": false,
+  "device": "cuda"
+ },
+ "heads": 1244517,
+ "best_val_mae": 105.92278078223477,
+ "recovery": 1.3925529890538288,
+ "sites_with_people": 1023,
+ "hallucination": 6.892069852238479,
+ "empty_sites": 313
+}
